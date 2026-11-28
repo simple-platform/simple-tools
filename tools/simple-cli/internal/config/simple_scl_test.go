@@ -495,6 +495,30 @@ func TestExtractEnvironments(t *testing.T) {
 			wantTenant: "myco",
 			wantErr:    false,
 		},
+		{
+			name: "rejects non-string environment names",
+			blocks: []SCLBlock{
+				{Type: "kv", Key: "tenant", Value: "acme"},
+				{Type: "block", Key: "env", Name: "dev", Children: []SCLBlock{
+					{Type: "kv", Key: "endpoint", Value: "dev.example.com"},
+					{Type: "kv", Key: "api_key", Value: "key"},
+				}},
+				{Type: "block", Key: "env", Name: true},
+			},
+			wantErr:     true,
+			errContains: "environment name must be a string",
+		},
+		{
+			name: "rejects a non-string name in a nested block",
+			blocks: []SCLBlock{
+				{Type: "kv", Key: "tenant", Value: "acme"},
+				{Type: "block", Key: "env", Name: "dev", Children: []SCLBlock{
+					{Type: "block", Key: "region", Name: []any{"eu", "west"}},
+				}},
+			},
+			wantErr:     true,
+			errContains: `SCL block "region" name must be a string`,
+		},
 	}
 
 	for _, tt := range tests {

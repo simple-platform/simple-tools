@@ -58,11 +58,40 @@ type DefaultSCLParser struct {
 //   - "kv" (key-value): A simple property (Key=Value).
 //   - "block": A nested structure (Key { ... Children ... }).
 type SCLBlock struct {
-	Type     string     `json:"type"`     // "kv" or "block"
-	Key      string     `json:"key"`      // Identifier (e.g., "tenant", "env")
-	Name     string     `json:"name"`     // Optional name for blocks (e.g., "dev" in "env dev { ... }")
-	Value    any        `json:"value"`    // Value for KV types
-	Children []SCLBlock `json:"children"` // Child nodes for block types
+	Type     string      `json:"type"`     // "kv" or "block"
+	Key      string      `json:"key"`      // Identifier (e.g., "tenant", "env")
+	Name     any         `json:"name"`     // Names can be strings or compound record identifiers.
+	KeyLoc   SCLLocation `json:"key_loc"`  // Source location for the block kind.
+	NameLoc  SCLLocation `json:"name_loc"` // Source location for the block name.
+	Value    any         `json:"value"`    // Value for KV types
+	Children []SCLBlock  `json:"children"` // Child nodes for block types
+}
+
+// requireStringNames refuses a block anywhere in simple.scl whose name is not
+// a string. Block names became `any` so lint can read compound record names;
+// before that, decoding refused such a name at any depth, and simple.scl must
+// keep being refused the same way.
+func requireStringNames(blocks []SCLBlock) error {
+	for _, block := range blocks {
+		if block.Name != nil {
+			if _, ok := block.Name.(string); !ok {
+				if block.Key == "env" {
+					return fmt.Errorf("environment name must be a string")
+				}
+				return fmt.Errorf("SCL block %q name must be a string", block.Key)
+			}
+		}
+		if err := requireStringNames(block.Children); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// SCLLocation is a one-based line and column reported by scl-parser.
+type SCLLocation struct {
+	Line int `json:"line"`
+	Col  int `json:"col"`
 }
 
 // Parse executes the scl-parser CLI tool against the given file path.
@@ -193,6 +222,10 @@ func resolveEnvVar(value string) string {
 func extractConfig(blocks []SCLBlock) (*SimpleSCL, error) {
 	cfg := &SimpleSCL{Environments: make(map[string]*Environment)}
 
+	if err := requireStringNames(blocks); err != nil {
+		return nil, err
+	}
+
 	for _, block := range blocks {
 		switch block.Key {
 		case "tenant":
@@ -202,8 +235,7 @@ func extractConfig(blocks []SCLBlock) (*SimpleSCL, error) {
 			}
 		case "env":
 			// env is a block with Name (the env name) and Children (properties)
-			if block.Name != "" {
-				envName := block.Name
+			if envName, ok := block.Name.(string); ok && envName != "" {
 				env := &Environment{Name: envName}
 
 				for _, child := range block.Children {

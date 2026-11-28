@@ -138,7 +138,7 @@ func hasAgentRelatedRecordsAt(fsys fsx.FileSystem, repoRoot, appID, appDir strin
 }
 
 func recordTextMatches(fsys fsx.FileSystem, repoRoot, appID, appDir string, pattern *regexp.Regexp) (bool, error) {
-	files, err := sclFiles(fsys, filepath.Join(appDir, "records"))
+	files, err := SCLFiles(fsys, filepath.Join(appDir, "records"))
 	if err != nil {
 		return false, fmt.Errorf("failed to list records for app %q: %w", appID, err)
 	}
@@ -159,11 +159,15 @@ func loadFromDir(fsys fsx.FileSystem, repoRoot, appID, appDir string) (*App, err
 }
 
 func loadFromDirWithParser(fsys fsx.FileSystem, repoRoot, appID, appDir string, parser SCLParser) (*App, error) {
+	return loadFromDirWithParsedFiles(fsys, repoRoot, appID, appDir, parser, nil, false)
+}
+
+func loadFromDirWithParsedFiles(fsys fsx.FileSystem, repoRoot, appID, appDir string, parser SCLParser, parsedFiles map[string][]byte, onlyParsed bool) (*App, error) {
 	if parser == nil {
 		parser = parseSCL
 	}
 	recordsDir := filepath.Join(appDir, "records")
-	files, err := sclFiles(fsys, recordsDir)
+	files, err := SCLFiles(fsys, recordsDir)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list records for app %q: %w", appID, err)
 	}
@@ -174,9 +178,16 @@ func loadFromDirWithParser(fsys fsx.FileSystem, repoRoot, appID, appDir string, 
 		if readErr != nil {
 			return nil, fmt.Errorf("failed to read %s: %w", relative(repoRoot, filePath), readErr)
 		}
-		output, parseErr := parser(filePath)
-		if parseErr != nil {
-			return nil, fmt.Errorf("failed to parse %s: %w", relative(repoRoot, filePath), parseErr)
+		output, isParsed := parsedFiles[filePath]
+		if onlyParsed && !isParsed {
+			continue
+		}
+		if !isParsed {
+			var parseErr error
+			output, parseErr = parser(filePath)
+			if parseErr != nil {
+				return nil, fmt.Errorf("failed to parse %s: %w", relative(repoRoot, filePath), parseErr)
+			}
 		}
 		var blocks []parsedBlock
 		if unmarshalErr := json.Unmarshal(output, &blocks); unmarshalErr != nil {
@@ -247,6 +258,18 @@ func CheckWithParser(fsys fsx.FileSystem, repoRoot, appID string, parser SCLPars
 	return checkFromDir(fsys, repoRoot, appID, appDir, parser)
 }
 
+// CheckWithParsed checks an app using parser output already collected by a
+// caller. Files absent from parsedFiles were unreadable or did not parse, so
+// their records are skipped while checks continue on the files that did.
+func CheckWithParsed(fsys fsx.FileSystem, repoRoot, appID string, parsedFiles map[string][]byte) ([]Problem, error) {
+	repoRoot, err := filepath.Abs(repoRoot)
+	if err != nil {
+		return nil, fmt.Errorf("failed to resolve repository root: %w", err)
+	}
+	appDir := filepath.Join(repoRoot, "apps", filepath.FromSlash(appID))
+	return checkFromParsedFiles(fsys, repoRoot, appID, appDir, parsedFiles)
+}
+
 // CheckAt checks an app from the supplied directory while preserving its app ID.
 func CheckAt(fsys fsx.FileSystem, repoRoot, appID, appDir string) ([]Problem, error) {
 	repoRoot, err := filepath.Abs(repoRoot)
@@ -260,13 +283,21 @@ func CheckAt(fsys fsx.FileSystem, repoRoot, appID, appDir string) ([]Problem, er
 }
 
 func checkFromDir(fsys fsx.FileSystem, repoRoot, appID, appDir string, parser SCLParser) ([]Problem, error) {
+	return checkFromParsedFilesWithParser(fsys, repoRoot, appID, appDir, parser, nil, false)
+}
+
+func checkFromParsedFiles(fsys fsx.FileSystem, repoRoot, appID, appDir string, parsedFiles map[string][]byte) ([]Problem, error) {
+	return checkFromParsedFilesWithParser(fsys, repoRoot, appID, appDir, nil, parsedFiles, true)
+}
+
+func checkFromParsedFilesWithParser(fsys fsx.FileSystem, repoRoot, appID, appDir string, parser SCLParser, parsedFiles map[string][]byte, onlyParsed bool) ([]Problem, error) {
 	declared, err := hasAgentRelatedRecordsAt(fsys, repoRoot, appID, appDir)
 	if err != nil {
 		return nil, err
 	}
 	var a *App
 	if declared {
-		a, err = loadFromDirWithParser(fsys, repoRoot, appID, appDir, parser)
+		a, err = loadFromDirWithParsedFiles(fsys, repoRoot, appID, appDir, parser, parsedFiles, onlyParsed)
 		if err != nil {
 			return nil, err
 		}
@@ -367,7 +398,9 @@ func (a *App) resolveAgent(ref Reference) *Agent {
 	return nil
 }
 
-func sclFiles(fsys fsx.FileSystem, root string) ([]string, error) {
+// SCLFiles returns the case-insensitive .scl files the build record loader reads.
+// It descends into directory entries and treats child symbolic links as files.
+func SCLFiles(fsys fsx.FileSystem, root string) ([]string, error) {
 	var result []string
 	var walk func(string) error
 	walk = func(dir string) error {
