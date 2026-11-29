@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,12 +21,13 @@ import (
 )
 
 var (
-	lintFix                      bool
-	lintCommandFunc              = exec.Command
-	lintCombinedOutputFunc       = func(cmd *exec.Cmd) ([]byte, error) { return cmd.CombinedOutput() }
-	ensureLintWorkspaceInstall   = build.EnsureWorkspaceInstall
-	lintExecutionEnvironmentFunc = lintExecutionEnvironment
-	lintSCLParserFunc            = defaultLintSCLParser
+	lintFix                           bool
+	lintCommandFunc                   = exec.Command
+	lintCombinedOutputFunc            = func(cmd *exec.Cmd) ([]byte, error) { return cmd.CombinedOutput() }
+	ensureLintWorkspaceInstall        = build.EnsureWorkspaceInstall
+	ensureLintWorkspaceInstallContext = build.EnsureWorkspaceInstallContext
+	lintExecutionEnvironmentFunc      = lintExecutionEnvironment
+	lintSCLParserFunc                 = defaultLintSCLParser
 )
 
 type lintCheck struct {
@@ -145,11 +147,7 @@ func runLint(cmd *cobra.Command, args []string) error {
 		checks[0].err = err
 		checks[0].output = err.Error()
 	} else {
-		args := []string{"npx", "--no", "--", "eslint", "--no-error-on-unmatched-pattern"}
-		if lintFix {
-			args = append(args, "--fix")
-		}
-		checks[0].command = append(args, lintFolder)
+		checks[0].command = lintESLintArgs([]string{lintFolder}, lintFix)
 	}
 
 	sort.Strings(actionDirs)
@@ -285,6 +283,14 @@ var lintPackages = []struct {
 }
 
 func prepareLintESLint(root string) error {
+	return prepareLintESLintWith(root, ensureLintWorkspaceInstall)
+}
+
+func prepareLintESLintContext(ctx context.Context, root string) error {
+	return prepareLintESLintWith(root, func() error { return ensureLintWorkspaceInstallContext(ctx) })
+}
+
+func prepareLintESLintWith(root string, install func() error) error {
 	manifestPath := filepath.Join(root, "package.json")
 	data, err := os.ReadFile(manifestPath)
 	if err != nil {
@@ -311,7 +317,7 @@ func prepareLintESLint(root string) error {
 	}
 
 	if !lintESLintInstalled(root) {
-		if err := ensureLintWorkspaceInstall(); err != nil {
+		if err := install(); err != nil {
 			if errors.Is(err, exec.ErrNotFound) {
 				hint := strings.TrimSuffix(lintToolHint("pnpm"), "\n")
 				return fmt.Errorf("%s: %w", hint, err)
@@ -323,6 +329,14 @@ func prepareLintESLint(root string) error {
 		return fmt.Errorf("workspace ESLint is still missing after pnpm install --ignore-scripts")
 	}
 	return nil
+}
+
+func lintESLintArgs(targets []string, fix bool) []string {
+	args := []string{"npx", "--no", "--", "eslint", "--no-error-on-unmatched-pattern"}
+	if fix {
+		args = append(args, "--fix")
+	}
+	return append(args, targets...)
 }
 
 func lintESLintInstalled(root string) bool {

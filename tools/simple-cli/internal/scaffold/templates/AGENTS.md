@@ -97,6 +97,8 @@ blocks by their kind and parser name, and reports both definitions in one app.
 > - Queries: `query-data`; expression details: `scl-expressions`.
 > - UI: `create-view`; custom Spaces: `build-spaces` + `space-frontend-design`;
 >   record composition: `record-space-builder`.
+>   Add a shadcn component with `simple add component <app> <space> <name>...`;
+>   do not run shadcn's own command because its setup can replace the brand stylesheet.
 > - Releases: `simple-cli`, `app-versioning`; app decisions: `knowledge-base`.
 >   Do not read every skill or the full grammar for an unrelated change.
 

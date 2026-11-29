@@ -146,6 +146,18 @@ func TestGeneratedWorkspacePassesLint(t *testing.T) {
 			invokeGeneratedWorkspaceCommand(t, "new", "trigger:webhook", tt.appID, tt.webhookTrigger, "Work Order Update", "--action", tt.action, "--method", "post", "--public")
 			invokeGeneratedWorkspaceCommand(t, "new", "behavior", tt.appID, tt.behavior)
 			invokeGeneratedWorkspaceCommand(t, "new", "space", tt.appID, tt.space, "Field Service Dashboard")
+			spacePath := filepath.Join(workspaceRoot, "apps", tt.appID, "spaces", tt.space)
+			for _, relative := range []string{
+				"components.json",
+				"tsconfig.json",
+				"vite.config.ts",
+				"src/lib/utils.ts",
+				"src/styles/theme.css",
+			} {
+				if _, err := os.Stat(filepath.Join(spacePath, relative)); err != nil {
+					t.Errorf("generated space is missing shadcn setup file %s: %v", relative, err)
+				}
+			}
 
 			// One run, read as JSON: the exit code says whether anything was found
 			// and the report says which files were read. Only stdout is decoded,
@@ -182,8 +194,10 @@ func TestGeneratedWorkspacePassesLint(t *testing.T) {
 			requiredEndings := []string{".ts", ".tsx", ".js", ".json", ".md", ".toml", ".css", ".html", ".yaml"}
 			seenEndings := make(map[string]bool, len(requiredEndings))
 			readCommitlintConfig := false
+			seenFiles := make(map[string]bool, len(lintFiles))
 			for _, file := range lintFiles {
 				seenEndings[filepath.Ext(file.FilePath)] = true
+				seenFiles[filepath.ToSlash(file.FilePath)] = true
 				if filepath.Base(file.FilePath) == "commitlint.config.js" {
 					readCommitlintConfig = true
 				}
@@ -198,6 +212,17 @@ func TestGeneratedWorkspacePassesLint(t *testing.T) {
 			}
 			if !readCommitlintConfig {
 				t.Error("the linter did not read commitlint.config.js")
+			}
+			for _, relative := range []string{
+				"components.json",
+				"tsconfig.json",
+				"vite.config.ts",
+				"src/lib/utils.ts",
+				"src/styles/theme.css",
+			} {
+				if !seenFiles[filepath.ToSlash(filepath.Join(spacePath, relative))] {
+					t.Errorf("workspace ESLint did not read generated space file %s", relative)
+				}
 			}
 			if runErr != nil && !t.Failed() {
 				t.Errorf("the linter failed without naming a finding: %v\n%s", runErr, stderr.String())

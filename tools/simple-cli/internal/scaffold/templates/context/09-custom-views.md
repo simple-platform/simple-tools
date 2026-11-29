@@ -49,6 +49,9 @@ Inbox is platform-only. Board lanes require an enum field. See
 Tile layouts choose field bindings and one of `standard`, `media`, or `message`;
 typography, spacing, and sizing are controlled by the platform.
 
+Add local shadcn components with `simple add component <app> <space> <name>...`.
+Do not use shadcn's own command; its setup can replace the Space brand stylesheet.
+
 To author presets in SCL, store the JSON object in a `var` block string and
 parse it with `$json()` when assigning `customization`. This example assumes
 `work_item` has `status` and `title` fields:

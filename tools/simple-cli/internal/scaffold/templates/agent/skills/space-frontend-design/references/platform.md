@@ -5,6 +5,10 @@ releases and host capabilities can differ; verify the installed version.
 
 ## Ownership and supported APIs
 
+For a local shadcn component, run `simple add component <app> <space> <name>...`.
+Do not run shadcn's own command because its setup can replace the space's brand
+stylesheet.
+
 | Capability        | Contract and boundary                                                                                                                                                                    |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | Bootstrap         | `connect({ targetOrigin })` from `@simpleplatform/sdk/space`; one promise per iframe; exact trusted host origin from scaffold/referrer                                                   |

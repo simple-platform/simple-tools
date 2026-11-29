@@ -19,6 +19,7 @@
 
 - Initialize new workspaces
 - Scaffold applications and actions
+- Add shadcn components to spaces while keeping the brand stylesheet
 
 ---
 
@@ -495,6 +496,20 @@ simple init my-new-project
 # Initialize in current directory
 simple init .
 ```
+
+---
+
+### `simple add component`
+
+Add one or more shadcn components to an existing space:
+
+```bash
+simple add component <app> <space> <name>...
+```
+
+Use this command instead of shadcn's own command. Shadcn setup can replace the
+space's brand stylesheet with its own colours. This command keeps that stylesheet
+unchanged and uses components already exported by the UI Kit when available.
 
 ---
 

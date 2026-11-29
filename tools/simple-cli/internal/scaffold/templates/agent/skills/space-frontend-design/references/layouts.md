@@ -4,6 +4,9 @@ Choose a composition for the user's decision. These recipes describe visual
 weight and information order; they do not prescribe a page full of the same
 panels. Keep tenant tokens and familiar component semantics across compositions.
 
+Add shadcn components with `simple add component <app> <space> <name>...`.
+Do not run shadcn's own command; its setup can replace the brand stylesheet.
+
 ## Record Space (2-column split workspace)
 
 The canonical layout for custom record page bodies bound to `/om/:app/:table/:record` (IT Ticketing, Incident Management, CRM Accounts/Leads, and CMDB Configuration Items). Pairs a dominant tabbed stage with a sticky context inspector rail.

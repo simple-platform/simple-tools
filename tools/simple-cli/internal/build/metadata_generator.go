@@ -280,6 +280,21 @@ func EnsureMetadataPackagesContext(ctx context.Context) error {
 	return ensureNPMPackagesContext(ctx)
 }
 
+// EnsureWorkspaceInstallContext runs the lint preparation install with the
+// caller's deadline so component generation can stop a stalled pnpm process.
+func EnsureWorkspaceInstallContext(ctx context.Context) error {
+	workspaceRoot, err := FindWorkspaceRoot()
+	if err != nil {
+		return fmt.Errorf("failed to find workspace root: %w", err)
+	}
+
+	output, err := runMetadataInstallContext(ctx, workspaceRoot, []string{"install", "--ignore-scripts"})
+	if err != nil {
+		return fmt.Errorf("failed to install workspace packages at %s: %w\n%s", workspaceRoot, err, output)
+	}
+	return nil
+}
+
 // ResetMetadataInstallState clears the per-root result cache for tests.
 func ResetMetadataInstallState() {
 	metadataInstallMu.Lock()

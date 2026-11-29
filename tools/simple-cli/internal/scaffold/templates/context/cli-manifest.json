@@ -203,6 +203,15 @@
         { "name": "--json", "type": "boolean", "description": "Output JSON check results" }
       ]
     },
+    "add component": {
+      "usage": "simple add component <app> <space> <name>...",
+      "description": "Add shadcn components to a space without changing its brand stylesheet",
+      "args": [
+        { "name": "app", "type": "string", "description": "Target app ID" },
+        { "name": "space", "type": "string", "description": "Target space name" },
+        { "name": "name", "type": "string", "description": "One or more shadcn component names" }
+      ]
+    },
     "init": {
       "usage": "simple init <project-name>",
       "description": "Initialize a new monorepo workspace",

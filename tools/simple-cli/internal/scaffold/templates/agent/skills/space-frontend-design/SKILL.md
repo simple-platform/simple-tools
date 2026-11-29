@@ -225,6 +225,9 @@ and identical KPI cards are poor substitutes for a considered composition.
 - Before creating a local control, inspect the installed UI Kit and shared
   component variants and interaction states; reuse a fit and add only missing
   behavior.
+- Add a shadcn component with `simple add component <app> <space> <name>...`.
+  Do not use shadcn's own command: its setup can replace the space's brand
+  stylesheet with shadcn colours.
 - Prefer the organization's shared UI package for local primitives, then existing
   app shadcn/Radix components, then accessible native controls. Shared organization
   packages can compose UI Kit components and reusable presentational patterns;

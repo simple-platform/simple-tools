@@ -82,6 +82,7 @@ func CreateSpaceStructure(fsys fsx.FileSystem, tplFS fsx.TemplateFS, rootPath st
 		spacePath,
 		filepath.Join(spacePath, "src"),
 		filepath.Join(spacePath, "src", "styles"),
+		filepath.Join(spacePath, "src", "lib"),
 		filepath.Join(spacePath, "tests"),
 	}
 
@@ -110,8 +111,10 @@ func CreateSpaceStructure(fsys fsx.FileSystem, tplFS fsx.TemplateFS, rootPath st
 		{"templates/space/vite.config.ts", filepath.Join(spacePath, "vite.config.ts")},
 		{"templates/space/vitest.config.ts", filepath.Join(spacePath, "vitest.config.ts")},
 		{"templates/space/tsconfig.json", filepath.Join(spacePath, "tsconfig.json")},
+		{"templates/space/components.json", filepath.Join(spacePath, "components.json")},
 		{"templates/space/index.html", filepath.Join(spacePath, "index.html")},
 		{"templates/space/src/styles/theme.css", filepath.Join(spacePath, "src", "styles", "theme.css")},
+		{"templates/space/src/lib/utils.ts", filepath.Join(spacePath, "src", "lib", "utils.ts")},
 		{"templates/space/src/main.tsx", filepath.Join(spacePath, "src", "main.tsx")},
 		{"templates/space/src/App.tsx", filepath.Join(spacePath, "src", "App.tsx")},
 		{"templates/space/tests/App.test.tsx", filepath.Join(spacePath, "tests", "App.test.tsx")},
