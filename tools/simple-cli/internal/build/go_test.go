@@ -90,10 +90,7 @@ func TestBuildAction_Go_DescribesTheActionFromItsSource(t *testing.T) {
 	}
 }
 
-// The build says what it did and what it did not, in one sentence, because a
-// failure that names only the missing module reads as a build where nothing
-// happened — and the file it did write is the one a developer is about to
-// commit.
+// Go actions produce metadata here; the platform compiles their module at deploy.
 func TestBuildAction_Go_NamesBothHalvesOfWhatHappened(t *testing.T) {
 	withGoBuildHarness(t, nil)
 
@@ -101,14 +98,36 @@ func TestBuildAction_Go_NamesBothHalvesOfWhatHappened(t *testing.T) {
 	m := NewBuildManager(DefaultBuildOptions())
 
 	result := m.BuildAction(context.Background(), actionDir, nil)
-	if result.Error == nil {
-		t.Fatal("BuildAction() error = nil, want a Go action to be refused rather than reported as built")
+	if result.Error != nil {
+		t.Fatalf("BuildAction() error = %v, want metadata success", result.Error)
 	}
+	if !strings.Contains(result.Notes, "platform compiles") {
+		t.Errorf("BuildAction() note = %q, want the platform compilation note", result.Notes)
+	}
+}
 
-	for _, want := range []string{"Go", "action.json", "platform"} {
-		if !strings.Contains(result.Error.Error(), want) {
-			t.Errorf("BuildAction() error = %q, want it to name %q", result.Error, want)
-		}
+func TestBuildActionGoOutcome(t *testing.T) {
+	tests := []struct {
+		name         string
+		describeErr  error
+		wantErr      bool
+		wantNotePart string
+	}{
+		{name: "metadata succeeds", wantNotePart: "platform compiles this Go action"},
+		{name: "metadata fails", describeErr: errors.New("metadata refused"), wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			withGoBuildHarness(t, tt.describeErr)
+			actionDir := goAction(t, t.TempDir())
+			result := NewBuildManager(DefaultBuildOptions()).BuildAction(context.Background(), actionDir, nil)
+			if (result.Error != nil) != tt.wantErr {
+				t.Fatalf("BuildAction() error = %v, wantErr %v", result.Error, tt.wantErr)
+			}
+			if tt.wantNotePart != "" && !strings.Contains(result.Notes, tt.wantNotePart) {
+				t.Errorf("BuildAction() note = %q, want it to contain %q", result.Notes, tt.wantNotePart)
+			}
+		})
 	}
 }
 
@@ -145,10 +164,8 @@ func TestBuildAction_Go_RefusalReachesTheAuthorWhole(t *testing.T) {
 	}
 }
 
-// TestBuildAction_Go_WritesNoModule pins that a Go action is refused rather than
-// reported as built, and that nothing here pretends to compile one. It is
-// discovered like any other action, and a build that reports it as done leaves a
-// developer waiting on an artifact this CLI was never going to write.
+// TestBuildAction_Go_WritesNoModule pins that a successful Go metadata build
+// does not pretend to produce a wasm module.
 func TestBuildAction_Go_WritesNoModule(t *testing.T) {
 	withGoBuildHarness(t, nil)
 
@@ -156,8 +173,8 @@ func TestBuildAction_Go_WritesNoModule(t *testing.T) {
 	m := NewBuildManager(DefaultBuildOptions())
 
 	result := m.BuildAction(context.Background(), actionDir, nil)
-	if result.Error == nil {
-		t.Fatal("Expected an error for a Go action, got nil")
+	if result.Error != nil {
+		t.Fatalf("BuildAction() error = %v, want success after metadata extraction", result.Error)
 	}
 	if fileExists(filepath.Join(actionDir, "build")) {
 		t.Error("A build directory was created for an action this CLI does not compile")
@@ -210,9 +227,10 @@ func handler() {}
 
 	m := NewBuildManager(DefaultBuildOptions())
 
-	// The build refuses a Go action either way — the module is not produced here
-	// — so what it did is read off the file rather than off the outcome.
-	m.BuildAction(context.Background(), actionDir, nil)
+	result := m.BuildAction(context.Background(), actionDir, nil)
+	if result.Error != nil {
+		t.Fatalf("BuildAction() error = %v, want successful metadata generation", result.Error)
+	}
 
 	if !fileExists(filepath.Join(actionDir, "action.json")) {
 		t.Fatal("the build wrote no action.json for a Go action")

@@ -2,6 +2,7 @@ package build
 
 import (
 	"bytes"
+	"context"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -86,13 +87,17 @@ const (
 //   - Script execution fails, including refusing a malformed exposure statement
 //   - No readable action.json was produced
 func describeActionFromSource(fs fsx.FileSystem, actionDir string, lang ActionLanguage) (string, error) {
+	return describeActionFromSourceContext(context.Background(), fs, actionDir, lang)
+}
+
+func describeActionFromSourceContext(ctx context.Context, fs fsx.FileSystem, actionDir string, lang ActionLanguage) (string, error) {
 	// Check if Node.js is available
-	if err := checkNodeJS(); err != nil {
+	if err := checkNodeJSContext(ctx); err != nil {
 		return "", fmt.Errorf("node.js is required for action metadata extraction: %w", err)
 	}
 
 	if lang == LanguageTypeScript {
-		if err := ensureNPMPackages(); err != nil {
+		if err := ensureNPMPackagesContext(ctx); err != nil {
 			return "", fmt.Errorf("failed to install required npm packages: %w", err)
 		}
 	}
@@ -111,7 +116,7 @@ func describeActionFromSource(fs fsx.FileSystem, actionDir string, lang ActionLa
 	}
 
 	// Execute the generator
-	notes, err := executeScript(actionDir, lang)
+	notes, err := executeScript(ctx, actionDir, lang)
 	if err != nil {
 		// A refusal is handed back as the generator wrote it. Wrapping it would
 		// put this layer's account of how a child process ended in front of the
@@ -138,7 +143,11 @@ func describeActionFromSource(fs fsx.FileSystem, actionDir string, lang ActionLa
 
 // checkNodeJS verifies that Node.js is available on the system
 func checkNodeJS() error {
-	cmd := exec.Command("node", "--version")
+	return checkNodeJSContext(context.Background())
+}
+
+func checkNodeJSContext(ctx context.Context) error {
+	cmd := exec.CommandContext(ctx, "node", "--version")
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("node.js is required for action metadata extraction: %w", err)
@@ -170,6 +179,11 @@ var (
 		cmd.Dir = root
 		return cmd.CombinedOutput()
 	}
+	runMetadataInstallContext = func(ctx context.Context, root string, args []string) ([]byte, error) {
+		cmd := exec.CommandContext(ctx, "pnpm", args...)
+		cmd.Dir = root
+		return cmd.CombinedOutput()
+	}
 )
 
 type metadataInstall struct {
@@ -194,6 +208,10 @@ type metadataInstall struct {
 // written and run from. The directory it actually sits in is created empty under
 // that root, so it has no `node_modules` of its own to contribute.
 func ensureNPMPackages() error {
+	return ensureNPMPackagesContext(context.Background())
+}
+
+func ensureNPMPackagesContext(ctx context.Context) error {
 	workspaceRoot, err := FindWorkspaceRoot()
 	if err != nil {
 		return fmt.Errorf("failed to find workspace root: %w", err)
@@ -202,8 +220,12 @@ func ensureNPMPackages() error {
 	metadataInstallMu.Lock()
 	if active, ok := metadataInstalls[workspaceRoot]; ok {
 		metadataInstallMu.Unlock()
-		<-active.done
-		return active.err
+		select {
+		case <-active.done:
+			return active.err
+		case <-ctx.Done():
+			return ctx.Err()
+		}
 	}
 	if generatorPackagesResolvable(workspaceRoot) {
 		metadataInstallMu.Unlock()
@@ -215,7 +237,13 @@ func ensureNPMPackages() error {
 
 	// One root install serves every action in a concurrent build. Capturing the
 	// output keeps child processes from writing into the progress display.
-	output, installErr := runMetadataInstall(workspaceRoot, generatorInstallArgs(workspaceRoot))
+	var output []byte
+	var installErr error
+	if ctx.Done() == nil {
+		output, installErr = runMetadataInstall(workspaceRoot, generatorInstallArgs(workspaceRoot))
+	} else {
+		output, installErr = runMetadataInstallContext(ctx, workspaceRoot, generatorInstallArgs(workspaceRoot))
+	}
 	if installErr != nil {
 		active.err = fmt.Errorf("failed to install packages at %s: %w\n%s", workspaceRoot, installErr, output)
 	}
@@ -245,6 +273,11 @@ func EnsureWorkspaceInstall() error {
 		return fmt.Errorf("failed to install workspace packages at %s: %w\n%s", workspaceRoot, err, output)
 	}
 	return nil
+}
+
+// EnsureMetadataPackagesContext installs generator packages with build cancellation.
+func EnsureMetadataPackagesContext(ctx context.Context) error {
+	return ensureNPMPackagesContext(ctx)
 }
 
 // ResetMetadataInstallState clears the per-root result cache for tests.
@@ -592,7 +625,7 @@ func writeRustCompanionCrate() (string, error) {
 
 // executeScript runs the embedded generator over one action, and returns what
 // it wrote to its error stream on a run that succeeds.
-func executeScript(actionDir string, lang ActionLanguage) (string, error) {
+func executeScript(ctx context.Context, actionDir string, lang ActionLanguage) (string, error) {
 	// Find workspace root to run the script from there (so Node.js can find packages)
 	workspaceRoot, err := FindWorkspaceRoot()
 	if err != nil {
@@ -608,7 +641,7 @@ func executeScript(actionDir string, lang ActionLanguage) (string, error) {
 
 	// Captured, not inherited: this runs once per action while the progress UI
 	// is repainting, and interleaved child output corrupts the frame.
-	cmd := exec.Command("node", scriptPath, actionDir)
+	cmd := exec.CommandContext(ctx, "node", scriptPath, actionDir)
 	cmd.Dir = workspaceRoot
 
 	return runGenerator(cmd)

@@ -1,10 +1,13 @@
 package cli
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -27,6 +30,7 @@ var (
 	deployDryRun    bool
 	deployNoInstall bool
 	deployProgress  string
+	deployAppBuild  = runBuildForDeploy
 )
 
 // deployCmd represents the 'deploy' command.
@@ -54,7 +58,9 @@ Examples:
   simple deploy apps/com.example.crm --env prod`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		return runDeploy(cmd.Context(), fsx.OSFileSystem{}, cmd.OutOrStdout(), cmd.ErrOrStderr(), args)
+		ctx, stop := notifyInterrupts(cmd.Context())
+		defer stop()
+		return runDeploy(ctx, fsx.OSFileSystem{}, cmd.OutOrStdout(), cmd.ErrOrStderr(), args)
 	},
 }
 
@@ -95,16 +101,152 @@ func runDeploy(ctx context.Context, fsys fsx.FileSystem, out, errOut io.Writer, 
 		return err
 	}
 
-	return runDeployWith(ctx, out, defaultDeployDeps(), deployOptions{
-		appPath:   appPath,
-		env:       deployEnv,
-		bump:      deployBump,
-		dryRun:    deployDryRun,
-		noInstall: deployNoInstall,
-		json:      jsonOutput,
-		mode:      mode,
-		fsys:      fsys,
+	deps := defaultDeployDeps()
+	deps.buildApp = func(ctx context.Context, target string, buildJSON io.Writer, progressSetting string) error {
+		return deployAppBuild(ctx, fsys, target, buildJSON, progressSetting)
+	}
+	return runDeployWith(ctx, out, deps, deployOptions{
+		appPath:         appPath,
+		env:             deployEnv,
+		bump:            deployBump,
+		dryRun:          deployDryRun,
+		noInstall:       deployNoInstall,
+		json:            jsonOutput,
+		mode:            mode,
+		progressSetting: progressSettingForMode(mode),
+		fsys:            fsys,
 	})
+}
+
+// runBuildForDeploy uses build's app-target path, including tool setup and
+// agent checks. JSON summaries go to the supplied writer for deploy to include
+// in its failure document.
+func runBuildForDeploy(ctx context.Context, fsys fsx.FileSystem, appPath string, jsonWriter io.Writer, progressSetting string) error {
+	if err := prepareDeployBuildOutputs(fsys, appPath); err != nil {
+		return fmt.Errorf("failed to prepare build outputs for deploy: %w", err)
+	}
+	return runBuildWithOptionsMode(ctx, fsys, []string{appPath}, jsonWriter, progressSetting, true)
+}
+
+func progressSettingForMode(mode progressMode) string {
+	if mode == progressTTY {
+		return "tty"
+	}
+	return "plain"
+}
+
+func prepareDeployBuildOutputs(fsys fsx.FileSystem, appPath string) error {
+	actions, err := findBuildActions(appPath)
+	if err != nil {
+		return fmt.Errorf("failed to find actions in %s: %w", appPath, err)
+	}
+	spaces, err := findBuildSpaces(appPath)
+	if err != nil {
+		return fmt.Errorf("failed to find spaces in %s: %w", appPath, err)
+	}
+	builtActions := make(map[string]struct{}, len(actions))
+	for _, dir := range actions {
+		builtActions[filepath.Clean(dir)] = struct{}{}
+	}
+	builtSpaces := make(map[string]struct{}, len(spaces))
+	for _, dir := range spaces {
+		builtSpaces[filepath.Clean(dir)] = struct{}{}
+	}
+
+	actionsDir := filepath.Join(appPath, "actions")
+	actionEntries, err := fsys.ReadDir(actionsDir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("failed to read actions directory: %w", err)
+	}
+	for _, entry := range actionEntries {
+		if !entry.IsDir() {
+			continue
+		}
+		dir := filepath.Join(actionsDir, entry.Name())
+		outputs := []string{
+			filepath.Join(dir, "action.json"),
+			filepath.Join(dir, "build", "release.wasm"),
+			filepath.Join(dir, "build", "release.async.wasm"),
+		}
+		hasOutput := false
+		for _, output := range outputs {
+			if _, statErr := fsys.Stat(output); statErr == nil {
+				hasOutput = true
+			} else if !errors.Is(statErr, fs.ErrNotExist) {
+				return fmt.Errorf("failed to check action output %s: %w", output, statErr)
+			}
+		}
+		if hasOutput {
+			if _, built := builtActions[filepath.Clean(dir)]; !built {
+				return fmt.Errorf("deploy would upload action %q, but the build did not build it", entry.Name())
+			}
+		}
+		if _, built := builtActions[filepath.Clean(dir)]; built {
+			// action.json is left in place: the build rewrites it for every
+			// action it builds, and a repository may track it, so removing it
+			// would leave the working tree changed if the build then fails.
+			// Only the WebAssembly files can go stale, when an action stops
+			// being built for one environment.
+			for _, output := range outputs[1:] {
+				if err := fsys.Remove(output); err != nil {
+					return fmt.Errorf("failed to remove old action output %s: %w", output, err)
+				}
+			}
+		}
+	}
+
+	spacesDir := filepath.Join(appPath, "spaces")
+	spaceEntries, err := fsys.ReadDir(spacesDir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("failed to read spaces directory: %w", err)
+	}
+	for _, entry := range spaceEntries {
+		if !entry.IsDir() {
+			continue
+		}
+		dir := filepath.Join(spacesDir, entry.Name())
+		dist := filepath.Join(dir, "dist")
+		oldFiles, walkErr := deployOutputFiles(fsys, dist)
+		if walkErr != nil {
+			return fmt.Errorf("failed to read old space output %s: %w", dist, walkErr)
+		}
+		_, built := builtSpaces[filepath.Clean(dir)]
+		if len(oldFiles) > 0 && !built {
+			return fmt.Errorf("deploy would upload space %q, but the build did not build it", entry.Name())
+		}
+		if built {
+			for _, output := range oldFiles {
+				if err := fsys.Remove(output); err != nil {
+					return fmt.Errorf("failed to remove old space output %s: %w", output, err)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func deployOutputFiles(fsys fsx.FileSystem, root string) ([]string, error) {
+	entries, err := fsys.ReadDir(root)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var files []string
+	for _, entry := range entries {
+		path := filepath.Join(root, entry.Name())
+		if entry.IsDir() {
+			nested, err := deployOutputFiles(fsys, path)
+			if err != nil {
+				return nil, err
+			}
+			files = append(files, nested...)
+			continue
+		}
+		files = append(files, path)
+	}
+	return files, nil
 }
 
 func checkDependencyLocks(appPath string, out io.Writer) error {
@@ -172,11 +314,13 @@ type deployOptions struct {
 	appPath, env, bump      string
 	dryRun, noInstall, json bool
 	mode                    progressMode
+	progressSetting         string
 	fsys                    fsx.FileSystem
 }
 
 // deployDeps are deploy's side effects, replaced in tests.
 type deployDeps struct {
+	buildApp     func(ctx context.Context, appPath string, buildJSON io.Writer, progressSetting string) error
 	devops       devopsDeps
 	runner       runnerDeps
 	newVersioner func(parserPath string) appVersioner
@@ -210,6 +354,26 @@ type deploymentFileCollector interface {
 // the result, or what a failure or interrupt left behind.
 func runDeployWith(ctx context.Context, out io.Writer, deps deployDeps, opts deployOptions) error {
 	start := time.Now()
+	if deps.buildApp != nil {
+		progressSetting := opts.progressSetting
+		if progressSetting == "" {
+			progressSetting = progressSettingForMode(opts.mode)
+		}
+		var buildJSON *bytes.Buffer
+		var buildWriter io.Writer
+		if opts.json {
+			buildJSON = &bytes.Buffer{}
+			buildWriter = buildJSON
+		}
+		if err := deps.buildApp(ctx, opts.appPath, buildWriter, progressSetting); err != nil {
+			if opts.json {
+				if reportErr := reportBuildFailureJSON(out, err, buildJSON.Bytes()); reportErr != nil {
+					return reportErr
+				}
+			}
+			return err
+		}
+	}
 	d := &deployRun{deps: deps, opts: opts, facts: &deployFacts{}}
 
 	header := fmt.Sprintf("🚀 Deploying %s to %s", opts.appPath, opts.env)
@@ -232,6 +396,20 @@ func runDeployWith(ctx context.Context, out io.Writer, deps deployDeps, opts dep
 		return dryRunOutput(out, d.files, d.version, opts.json)
 	}
 	return d.reportSuccess(out, time.Since(start))
+}
+
+func reportBuildFailureJSON(out io.Writer, buildErr error, summary []byte) error {
+	var report json.RawMessage
+	if json.Valid(summary) {
+		report = json.RawMessage(summary)
+	} else {
+		report = json.RawMessage(`{}`)
+	}
+	return printJSONTo(out, map[string]interface{}{
+		"status": "error",
+		"error":  buildErr.Error(),
+		"build":  report,
+	})
 }
 
 // deployRun is one deploy. The fields after facts are written by the work

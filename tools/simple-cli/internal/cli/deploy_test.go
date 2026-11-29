@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -20,6 +21,7 @@ import (
 	"time"
 
 	"simple-cli/internal/agents"
+	"simple-cli/internal/build"
 	"simple-cli/internal/config"
 	"simple-cli/internal/deploy"
 	"simple-cli/internal/fsx"
@@ -28,6 +30,10 @@ import (
 )
 
 func TestRunDeploy(t *testing.T) {
+	originalBuild := deployAppBuild
+	deployAppBuild = func(context.Context, fsx.FileSystem, string, io.Writer, string) error { return nil }
+	defer func() { deployAppBuild = originalBuild }()
+
 	// Save original flag values
 	origEnv := deployEnv
 	origBump := deployBump
@@ -129,6 +135,206 @@ func TestRunDeploy(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestRunDeployWithPassesProgressSettingToBuild(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		setting string
+	}{
+		{name: "plain", setting: "plain"},
+		{name: "tty", setting: "tty"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			deps := defaultDeployDeps()
+			var got string
+			deps.buildApp = func(_ context.Context, _ string, _ io.Writer, setting string) error {
+				got = setting
+				return errors.New("stop after build")
+			}
+			err := runDeployWith(context.Background(), &bytes.Buffer{}, deps, deployOptions{
+				appPath: "apps/com.acme.demo", env: "dev", mode: progressPlain, progressSetting: tt.setting,
+			})
+			if err == nil || !strings.Contains(err.Error(), "stop after build") {
+				t.Fatalf("runDeployWith() error = %v, want mocked build stop", err)
+			}
+			if got != tt.setting {
+				t.Errorf("build progress setting = %q, want %q", got, tt.setting)
+			}
+		})
+	}
+}
+
+func TestPrepareDeployBuildOutputs(t *testing.T) {
+	tests := []struct {
+		name         string
+		makeAction   bool
+		staleAction  bool
+		staleSpace   bool
+		rebuiltSpace bool
+		neverBuilt   bool
+		wantErr      string
+	}{
+		// A first deploy: nothing was built yet, so there is no old output to
+		// remove. A missing file or dist folder must not fail the deploy.
+		{name: "first deploy of an action and a space never built", neverBuilt: true},
+		{name: "remove browser artifact from rebuilt server action", makeAction: true},
+		{name: "remove old files from rebuilt space", rebuiltSpace: true},
+		{name: "refuse old space output when package manifest is missing", staleSpace: true, wantErr: `space "legacy"`},
+		{name: "refuse artifacts for an action the build skips", staleAction: true, wantErr: `action "legacy"`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			app := filepath.Join(t.TempDir(), "apps", "com.acme.demo")
+			action := filepath.Join(app, "actions", "lookup")
+			if tt.makeAction {
+				if err := os.MkdirAll(filepath.Join(action, "build"), 0755); err != nil {
+					t.Fatal(err)
+				}
+				for path, data := range map[string]string{
+					filepath.Join(action, "action.scl"):                  "action lookup\n",
+					filepath.Join(action, "package.json"):                `{"name":"lookup"}`,
+					filepath.Join(action, "action.json"):                 "old metadata",
+					filepath.Join(action, "build", "release.wasm"):       "server",
+					filepath.Join(action, "build", "release.async.wasm"): "old browser",
+				} {
+					if err := os.WriteFile(path, []byte(data), 0644); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			if tt.staleAction {
+				path := filepath.Join(app, "actions", "legacy", "build", "release.wasm")
+				if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte("stale"), 0644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tt.staleSpace {
+				path := filepath.Join(app, "spaces", "legacy", "dist", "index.html")
+				if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte("stale"), 0644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tt.neverBuilt {
+				space := filepath.Join(app, "spaces", "portal")
+				for _, dir := range []string{action, space} {
+					if err := os.MkdirAll(dir, 0755); err != nil {
+						t.Fatal(err)
+					}
+				}
+				for path, data := range map[string]string{
+					filepath.Join(action, "action.scl"):   "action lookup\n",
+					filepath.Join(action, "package.json"): `{"name":"lookup"}`,
+					filepath.Join(space, "package.json"):  `{"name":"portal"}`,
+					filepath.Join(space, "index.html"):    "<html></html>",
+				} {
+					if err := os.WriteFile(path, []byte(data), 0644); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			var oldSpaceOutput string
+			if tt.rebuiltSpace {
+				space := filepath.Join(app, "spaces", "portal")
+				oldSpaceOutput = filepath.Join(space, "dist", "nested", "index.html")
+				if err := os.MkdirAll(filepath.Dir(oldSpaceOutput), 0755); err != nil {
+					t.Fatal(err)
+				}
+				for path, data := range map[string]string{
+					filepath.Join(space, "package.json"): `{"name":"portal"}`,
+					filepath.Join(space, "index.html"):   "<html></html>",
+					oldSpaceOutput:                       "old space output",
+				} {
+					if err := os.WriteFile(path, []byte(data), 0644); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+
+			fsys := &trackingDeployFileSystem{}
+			err := prepareDeployBuildOutputs(fsys, app)
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("prepareDeployBuildOutputs() error = %v, want it to contain %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("prepareDeployBuildOutputs() error = %v", err)
+			}
+			if tt.neverBuilt && !slices.Contains(fsys.removed, filepath.Join(action, "build", "release.async.wasm")) {
+				t.Errorf("filesystem Remove calls = %v, want the missing old outputs removed without an error", fsys.removed)
+			}
+			if tt.rebuiltSpace {
+				if _, statErr := os.Stat(oldSpaceOutput); !errors.Is(statErr, os.ErrNotExist) {
+					t.Errorf("old space output %s still exists, stat error = %v", oldSpaceOutput, statErr)
+				}
+				if !slices.Contains(fsys.readDirs, filepath.Dir(oldSpaceOutput)) {
+					t.Errorf("filesystem ReadDir calls = %v, want nested dist reads", fsys.readDirs)
+				}
+				if !slices.Contains(fsys.removed, oldSpaceOutput) {
+					t.Errorf("filesystem Remove calls = %v, want %s", fsys.removed, oldSpaceOutput)
+				}
+			}
+			if tt.makeAction {
+				for _, oldOutput := range []string{
+					filepath.Join(action, "build", "release.wasm"),
+					filepath.Join(action, "build", "release.async.wasm"),
+				} {
+					if _, statErr := os.Stat(oldOutput); !errors.Is(statErr, os.ErrNotExist) {
+						t.Errorf("old output %s still exists, stat error = %v", oldOutput, statErr)
+					}
+				}
+				// action.json stays: the build rewrites it, and a repository may track it.
+				if metadata, readErr := os.ReadFile(filepath.Join(action, "action.json")); readErr != nil || string(metadata) != "old metadata" {
+					t.Errorf("action.json = %q, %v; want it left in place for the build to rewrite", metadata, readErr)
+				}
+				if err := os.WriteFile(filepath.Join(action, "action.json"), []byte("new metadata"), 0644); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(action, "build", "release.wasm"), []byte("new server"), 0644); err != nil {
+					t.Fatal(err)
+				}
+				files, err := deploy.NewFileCollector().CollectFiles(app)
+				if err != nil {
+					t.Fatalf("CollectFiles() error = %v", err)
+				}
+				if _, ok := files[filepath.Join("actions", "lookup", "build", "release.async.wasm")]; ok {
+					t.Error("collector included the stale browser artifact")
+				}
+				for _, current := range []string{
+					filepath.Join("actions", "lookup", "action.json"),
+					filepath.Join("actions", "lookup", "build", "release.wasm"),
+				} {
+					if _, ok := files[current]; !ok {
+						t.Errorf("collector omitted build output %s", current)
+					}
+				}
+			}
+		})
+	}
+}
+
+type trackingDeployFileSystem struct {
+	fsx.OSFileSystem
+	readDirs []string
+	removed  []string
+}
+
+func (f *trackingDeployFileSystem) ReadDir(name string) ([]os.DirEntry, error) {
+	f.readDirs = append(f.readDirs, filepath.Clean(name))
+	return f.OSFileSystem.ReadDir(name)
+}
+
+func (f *trackingDeployFileSystem) Remove(name string) error {
+	f.removed = append(f.removed, filepath.Clean(name))
+	return f.OSFileSystem.Remove(name)
 }
 
 func TestRunDeployWithAgentProblemsStopsBeforeCollecting(t *testing.T) {
@@ -264,6 +470,216 @@ func TestRunDeployWithNoAgentProblemsKeepsOutput(t *testing.T) {
 	}
 }
 
+func TestRunDeployWithBuildFirst(t *testing.T) {
+	tests := []struct {
+		name        string
+		dryRun      bool
+		json        bool
+		buildErr    error
+		wantErr     string
+		wantEvents  []string
+		wantBuild   int
+		wantJSONOut bool
+	}{
+		{
+			name:       "builds before collection and server access",
+			wantEvents: []string{"build", "collect", "network"},
+			wantBuild:  1,
+		},
+		{
+			name:       "a failed build stops before collection and server access",
+			buildErr:   errors.New("TypeScript compile error"),
+			wantErr:    "TypeScript compile error",
+			wantEvents: []string{"build"},
+			wantBuild:  1,
+		},
+		{
+			name:       "dry run builds before collection",
+			dryRun:     true,
+			wantEvents: []string{"build", "collect"},
+			wantBuild:  1,
+		},
+		{
+			name:        "json dry run keeps one valid JSON document",
+			dryRun:      true,
+			json:        true,
+			wantEvents:  []string{"build", "collect"},
+			wantBuild:   1,
+			wantJSONOut: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				f := newDeployFixture()
+				f.versioner.id = "com.acme.shop"
+				var events []string
+				buildCalls := 0
+				deps := f.deps()
+				deps.buildApp = func(_ context.Context, appPath string, _ io.Writer, _ string) error {
+					buildCalls++
+					if appPath != "apps/com.acme.shop" {
+						t.Errorf("build app path = %q, want apps/com.acme.shop", appPath)
+					}
+					if f.auth.calls != 0 || len(f.dials) != 0 {
+						t.Errorf("build started after network access: auth calls = %d, dials = %v", f.auth.calls, f.dials)
+					}
+					events = append(events, "build")
+					return tt.buildErr
+				}
+				f.collect = func(func(int, int)) (map[string]deploy.FileInfo, error) {
+					events = append(events, "collect")
+					return smallApp, nil
+				}
+				f.dial = func(int) (devopsClient, error) {
+					events = append(events, "network")
+					return f.client, nil
+				}
+				mode := progressPlain
+				if tt.json {
+					mode = progressNone
+				}
+				opts := deployOptions{
+					appPath: "apps/com.acme.shop", env: "dev", dryRun: tt.dryRun,
+					json: tt.json, mode: mode,
+				}
+				var out bytes.Buffer
+				err := runDeployWith(context.Background(), &out, deps, opts)
+				if tt.wantErr != "" {
+					if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+						t.Fatalf("runDeployWith() error = %v, want containing %q", err, tt.wantErr)
+					}
+				} else if err != nil {
+					t.Fatalf("runDeployWith() error = %v", err)
+				}
+				if buildCalls != tt.wantBuild {
+					t.Errorf("build calls = %d, want %d", buildCalls, tt.wantBuild)
+				}
+				if !reflect.DeepEqual(events, tt.wantEvents) {
+					t.Errorf("events = %v, want %v", events, tt.wantEvents)
+				}
+				if tt.wantErr != "" && (f.auth.calls != 0 || len(f.dials) != 0 || slices.Contains(events, "collect")) {
+					t.Errorf("failed build continued: auth calls = %d, dials = %v, events = %v", f.auth.calls, f.dials, events)
+				}
+				if tt.wantJSONOut {
+					var got map[string]any
+					if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+						t.Fatalf("deploy output is not valid JSON: %v\n%s", err, out.String())
+					}
+					if got["dry_run"] != true {
+						t.Errorf("JSON output = %v, want dry_run true", got)
+					}
+				}
+			})
+		})
+	}
+}
+
+func TestRunDeployWithJSONBuildFailureKeepsBuildReport(t *testing.T) {
+	tests := []struct {
+		name      string
+		buildJSON string
+		buildErr  string
+	}{
+		{name: "compiler error", buildJSON: `{"status":"failed","errors":{"lookup":"compiler failed"}}`, buildErr: "1 action(s) failed to build"},
+		{name: "agent finding", buildJSON: `{"status":"failed","agent_problems":[{"file":"records/agents.scl","line":4,"rule":"fix guidance"}]}`, buildErr: "build failed because of 1 agent problem"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newDeployFixture()
+			deps := f.deps()
+			deps.buildApp = func(_ context.Context, _ string, buildJSON io.Writer, _ string) error {
+				_, _ = io.WriteString(buildJSON, tt.buildJSON)
+				return errors.New(tt.buildErr)
+			}
+			var out bytes.Buffer
+			opts := deployOptions{appPath: "apps/com.acme.shop", env: "dev", json: true, mode: progressNone}
+			err := runDeployWith(context.Background(), &out, deps, opts)
+			if err == nil || !strings.Contains(err.Error(), tt.buildErr) {
+				t.Fatalf("runDeployWith() error = %v, want %q", err, tt.buildErr)
+			}
+			var got map[string]any
+			if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+				t.Fatalf("deploy stdout is not one JSON document containing the build report: %v\n%s", err, out.String())
+			}
+			if got["status"] != "error" || got["build"] == nil {
+				t.Fatalf("deploy JSON = %#v, want error status and nested build report %s", got, tt.buildJSON)
+			}
+			buildDocument, ok := got["build"].(map[string]any)
+			if !ok || buildDocument["errors"] == nil && buildDocument["agent_problems"] == nil {
+				t.Fatalf("nested build JSON = %#v, want compiler errors or agent findings", got["build"])
+			}
+		})
+	}
+}
+
+func TestRunDeployWithRealBuildJSONFailureIncludesCompilerDetails(t *testing.T) {
+	oldJSON := jsonOutput
+	oldMetadataPackages, oldTools := ensureMetadataPackages, ensureBuildTools
+	oldDetect, oldEnvironment := build.DetectActionLanguageFunc, build.ParseExecutionEnvironmentFunc
+	oldMetadata, oldBundle, oldDependencies := build.ExtractMetadataFunc, build.BundleJSFunc, build.EnsureDependenciesFunc
+	t.Cleanup(func() {
+		jsonOutput = oldJSON
+		ensureMetadataPackages, ensureBuildTools = oldMetadataPackages, oldTools
+		build.DetectActionLanguageFunc, build.ParseExecutionEnvironmentFunc = oldDetect, oldEnvironment
+		build.ExtractMetadataFunc, build.BundleJSFunc, build.EnsureDependenciesFunc = oldMetadata, oldBundle, oldDependencies
+	})
+	jsonOutput = true
+	ensureMetadataPackages = func() error { return nil }
+	ensureBuildTools = func(*build.BuildManager, build.ProgressReporter) error { return nil }
+	build.DetectActionLanguageFunc = func(string) (build.ActionLanguage, error) { return build.LanguageTypeScript, nil }
+	build.ParseExecutionEnvironmentFunc = func(string, string) (string, error) { return "server", nil }
+	build.ExtractMetadataFunc = func(fsx.FileSystem, string) (string, error) { return "", nil }
+	build.EnsureDependenciesFunc = func(string) error { return nil }
+	build.BundleJSFunc = func(string, string, string, bool, map[string]string) error {
+		return errors.New("mock compiler failure")
+	}
+
+	root := t.TempDir()
+	app := filepath.Join(root, "apps", "com.acme.shop")
+	action := filepath.Join(app, "actions", "lookup")
+	if err := os.MkdirAll(filepath.Join(action, "src"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for path, contents := range map[string]string{
+		filepath.Join(action, "action.scl"):        "action lookup\n",
+		filepath.Join(action, "src", "index.ts"):   "export const run = () => 1\n",
+		filepath.Join(action, "package.json"):      `{"name":"lookup"}`,
+		filepath.Join(action, "package-lock.json"): "{}\n",
+	} {
+		if err := os.WriteFile(path, []byte(contents), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Chdir(root)
+
+	f := newDeployFixture()
+	deps := f.deps()
+	deps.buildApp = func(ctx context.Context, appPath string, buildJSON io.Writer, progressSetting string) error {
+		return runBuildForDeploy(ctx, fsx.OSFileSystem{}, appPath, buildJSON, progressSetting)
+	}
+	var out bytes.Buffer
+	err := runDeployWith(context.Background(), &out, deps, deployOptions{
+		appPath: "apps/com.acme.shop", env: "dev", json: true, mode: progressNone,
+	})
+	if err == nil || !strings.Contains(err.Error(), "1 action(s) failed to build") {
+		t.Fatalf("deploy error = %v, want failing build", err)
+	}
+	var got struct {
+		Status string `json:"status"`
+		Build  struct {
+			Status string            `json:"status"`
+			Errors map[string]string `json:"errors"`
+		} `json:"build"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+		t.Fatalf("deploy stdout is not one JSON document: %v\n%s", err, out.String())
+	}
+	if got.Status != "error" || got.Build.Status != "failed" || !strings.Contains(got.Build.Errors["lookup"], "mock compiler failure") {
+		t.Errorf("deploy failure report = %+v, want nested compiler failure", got)
+	}
+}
+
 func TestDeployAllowsUnrelatedUnparseableRecordsWithoutAgentsAndKeepsMarkerCheck(t *testing.T) {
 	oldCheck := checkBuildAgents
 	defer func() { checkBuildAgents = oldCheck }()
@@ -364,6 +780,10 @@ func TestDeployAgentProblemsUseJSONOutput(t *testing.T) {
 }
 
 func TestRunDeploy_AuthRetry(t *testing.T) {
+	originalBuild := deployAppBuild
+	deployAppBuild = func(context.Context, fsx.FileSystem, string, io.Writer, string) error { return nil }
+	defer func() { deployAppBuild = originalBuild }()
+
 	// Temporarily bypass cryptographic verification since we are returning mock JWTs
 	origVerify := deploy.VerifyEd25519
 	deploy.VerifyEd25519 = func(pub, msg, sig []byte) bool { return true }

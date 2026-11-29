@@ -30,8 +30,18 @@ var (
 	hasBuildAgentDeclarations = agents.HasAgentDeclarations
 	findBuildActions          = build.FindActions
 	findBuildSpaces           = build.FindSpaces
-	runAllBuildTargets        = runBuildAll
+	runAllBuildTargets        = runAllBuildTargetsWithJSONWriter
 	ensureMetadataPackages    = build.EnsureMetadataPackages
+	ensureMetadataPackagesFor = func(ctx context.Context) error {
+		if ctx.Done() == nil {
+			return ensureMetadataPackages()
+		}
+		return build.EnsureMetadataPackagesContext(ctx)
+	}
+	runBuildTTYProgress = runWithProgress
+	ensureBuildTools    = func(manager *build.BuildManager, report build.ProgressReporter) error {
+		return manager.EnsureTools(report)
+	}
 )
 
 type buildAgentTarget struct {
@@ -46,6 +56,8 @@ type appAgentProblems struct {
 	problems []agents.Problem
 }
 
+type buildProgressSettingKey struct{}
+
 // buildCmd represents the 'build' command.
 // It compiles actions or applications logic (often using esbuild for JS/TS) into artifacts.
 var buildCmd = &cobra.Command{
@@ -57,7 +69,9 @@ Examples:
   simple build com.example.todo
   simple build --all`,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		return runBuild(fsx.OSFileSystem{}, args)
+		ctx, stop := notifyInterrupts(cmd.Context())
+		defer stop()
+		return runBuildWithOptions(ctx, fsx.OSFileSystem{}, args, nil, "auto")
 	},
 }
 
@@ -70,6 +84,18 @@ func init() {
 // runBuild executes the build process.
 // It orchestrates tool setup, target resolution, and parallel build execution.
 func runBuild(fsys fsx.FileSystem, args []string) error {
+	return runBuildWithJSONWriter(context.Background(), fsys, args, nil)
+}
+
+func runBuildWithJSONWriter(ctx context.Context, fsys fsx.FileSystem, args []string, jsonWriter io.Writer) error {
+	return runBuildWithOptions(ctx, fsys, args, jsonWriter, "auto")
+}
+
+func runBuildWithOptions(ctx context.Context, fsys fsx.FileSystem, args []string, jsonWriter io.Writer, progressSetting string) error {
+	return runBuildWithOptionsMode(ctx, fsys, args, jsonWriter, progressSetting, false)
+}
+
+func runBuildWithOptionsMode(ctx context.Context, fsys fsx.FileSystem, args []string, jsonWriter io.Writer, progressSetting string, allowEmptyApp bool) error {
 	// Validate arguments first
 	if buildAll {
 		if len(args) > 0 {
@@ -80,6 +106,7 @@ func runBuild(fsys fsx.FileSystem, args []string) error {
 			return fmt.Errorf("requires a target argument or --all flag")
 		}
 	}
+	ctx = context.WithValue(ctx, buildProgressSettingKey{}, progressSetting)
 
 	opts := build.BuildOptions{
 		Concurrency: concurrency,
@@ -87,7 +114,10 @@ func runBuild(fsys fsx.FileSystem, args []string) error {
 		JSONOutput:  jsonOutput,
 	}
 	manager := build.NewBuildManager(opts)
-	if err := ensureBuildMetadataPackages(fsys, args); err != nil {
+	if err := ensureBuildMetadataPackages(ctx, fsys, args); err != nil {
+		if ctx.Err() != nil {
+			return fmt.Errorf("build interrupted: %w", ctx.Err())
+		}
 		return fmt.Errorf("failed to install required npm packages: %w", err)
 	}
 
@@ -96,27 +126,33 @@ func runBuild(fsys fsx.FileSystem, args []string) error {
 	// This step downloads them if missing.
 	toolKeys := []string{"scl-parser", "javy", "wasm-opt"}
 	if !jsonOutput {
-		if err := runWithProgress(toolKeys, func(report build.ProgressReporter) {
-			_ = manager.EnsureTools(report)
+		if err := runBuildProgress(ctx, progressSetting, toolKeys, func(_ context.Context, report build.ProgressReporter) {
+			_ = ensureBuildTools(manager, report)
 		}); err != nil {
+			if ctx.Err() != nil {
+				return fmt.Errorf("build interrupted: %w", ctx.Err())
+			}
 			return fmt.Errorf("failed to ensure tools: %w", err)
 		}
 	} else {
-		if err := manager.EnsureTools(nil); err != nil {
+		if err := ensureBuildTools(manager, nil); err != nil {
 			return fmt.Errorf("failed to ensure tools: %w", err)
 		}
 	}
 
 	// Phase 2: Build Actions and Spaces in parallel
 	if buildAll {
-		return buildAllApps(manager, fsys)
+		return buildAllAppsWithJSONWriter(ctx, manager, fsys, jsonWriter)
 	}
 
 	target := args[0]
-	return buildTarget(manager, fsys, target)
+	if allowEmptyApp {
+		return buildTargetWithJSONWriterMode(ctx, manager, fsys, target, jsonWriter, true)
+	}
+	return buildTargetWithJSONWriter(ctx, manager, fsys, target, jsonWriter)
 }
 
-func ensureBuildMetadataPackages(fsys fsx.FileSystem, args []string) error {
+func ensureBuildMetadataPackages(ctx context.Context, fsys fsx.FileSystem, args []string) error {
 	var actionDirs []string
 	if buildAll {
 		apps, err := fsys.ReadDir("apps")
@@ -146,22 +182,32 @@ func ensureBuildMetadataPackages(fsys fsx.FileSystem, args []string) error {
 	for _, dir := range actionDirs {
 		language, err := build.DetectActionLanguage(dir)
 		if err == nil && language == build.LanguageTypeScript {
-			return ensureMetadataPackages()
+			return ensureMetadataPackagesFor(ctx)
 		}
 	}
 	return nil
 }
 
 // runWithProgress runs a function while displaying a progress UI (Bubble Tea).
-func runWithProgress(keys []string, runFn func(build.ProgressReporter)) error {
-	model := ui.NewModel(keys)
+func runWithProgress(parent context.Context, keys []string, runFn func(context.Context, build.ProgressReporter)) error {
+	ctx, cancel := context.WithCancel(parent)
+	defer cancel()
+	model := cancelBuildOnKeyModel{Model: ui.NewModel(keys), cancel: cancel}
 	programOptions := make([]tea.ProgramOption, 0, 1)
 	if !progressInputIsTerminal(os.Stdin) {
 		programOptions = append(programOptions, tea.WithInput(nil))
 	}
+	programOptions = append(programOptions, tea.WithoutSignalHandler())
 	p := tea.NewProgram(model, programOptions...)
 
+	stopParent := context.AfterFunc(parent, func() {
+		cancel()
+		p.Send(tea.Quit())
+	})
+	defer stopParent()
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		reporter := func(item, status string, done bool, err error) {
 			p.Send(ui.ProgressMsg{
 				ID:      item,
@@ -170,12 +216,56 @@ func runWithProgress(keys []string, runFn func(build.ProgressReporter)) error {
 				Error:   err,
 			})
 		}
-		runFn(reporter)
+		runFn(ctx, reporter)
 		p.Send(tea.Quit())
 	}()
 
 	_, err := p.Run()
+	if err != nil {
+		cancel()
+	}
+	<-done
+	if err == nil {
+		err = ctx.Err()
+	}
 	return err
+}
+
+type cancelBuildOnKeyModel struct {
+	tea.Model
+	cancel context.CancelFunc
+}
+
+func (m cancelBuildOnKeyModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if key, ok := msg.(tea.KeyMsg); ok && key.Type == tea.KeyCtrlC {
+		m.cancel()
+	}
+	model, cmd := m.Model.Update(msg)
+	m.Model = model
+	return m, cmd
+}
+
+func runBuildProgress(ctx context.Context, setting string, keys []string, runFn func(context.Context, build.ProgressReporter)) error {
+	mode, err := progressModeFor(os.Stderr, jsonOutput, setting)
+	if err != nil {
+		return err
+	}
+	switch mode {
+	case progressNone:
+		runFn(ctx, nil)
+		return ctx.Err()
+	case progressPlain:
+		runFn(ctx, func(item, status string, done bool, err error) {
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "%s: %s: %v\n", item, status, err)
+				return
+			}
+			fmt.Fprintf(os.Stderr, "%s: %s\n", item, status)
+		})
+		return ctx.Err()
+	default:
+		return runBuildTTYProgress(ctx, keys, runFn)
+	}
 }
 
 func progressInputIsTerminal(input *os.File) bool {
@@ -188,6 +278,10 @@ func progressInputIsTerminal(input *os.File) bool {
 
 // buildAllApps traverses the 'apps' directory to find and build all actions and spaces in parallel.
 func buildAllApps(manager *build.BuildManager, fsys fsx.FileSystem) error {
+	return buildAllAppsWithJSONWriter(context.Background(), manager, fsys, nil)
+}
+
+func buildAllAppsWithJSONWriter(ctx context.Context, manager *build.BuildManager, fsys fsx.FileSystem, jsonWriter io.Writer) error {
 	appsDir := "apps"
 	if !scaffold.PathExists(fsys, appsDir) {
 		return fmt.Errorf("apps directory not found")
@@ -249,40 +343,43 @@ func buildAllApps(manager *build.BuildManager, fsys fsx.FileSystem) error {
 			targets[i].problems = findings[i].problems
 		}
 		if len(agentProblems(findings)) > 0 || hasAgents {
-			return runAllBuildTargets(manager, nil, nil, targets...)
+			return runAllBuildTargets(ctx, manager, nil, nil, jsonWriter, targets...)
 		}
 		if jsonOutput {
-			return printJSON(map[string]interface{}{"status": "success", "actions": []string{}, "spaces": []string{}, "agent_problems": []agentProblemJSON{}})
+			return printBuildJSON(jsonWriter, map[string]interface{}{"status": "success", "actions": []string{}, "spaces": []string{}, "agent_problems": []agentProblemJSON{}})
 		}
 		fmt.Println("No actions or spaces found to build.")
 		return nil
 	}
 
-	return runAllBuildTargets(manager, allActionDirs, allSpaceDirs, targets...)
+	return runAllBuildTargets(ctx, manager, allActionDirs, allSpaceDirs, jsonWriter, targets...)
 }
 
-// buildTarget resolves a single target (app, action, or shorthand) and builds it.
-func buildTarget(manager *build.BuildManager, fsys fsx.FileSystem, target string) error {
+func buildTargetWithJSONWriter(ctx context.Context, manager *build.BuildManager, fsys fsx.FileSystem, target string, jsonWriter io.Writer) error {
+	return buildTargetWithJSONWriterMode(ctx, manager, fsys, target, jsonWriter, false)
+}
+
+func buildTargetWithJSONWriterMode(ctx context.Context, manager *build.BuildManager, fsys fsx.FileSystem, target string, jsonWriter io.Writer, allowEmptyApp bool) error {
 	resolved, err := resolveBuildTarget(fsys, target)
 	if err != nil {
 		return err
 	}
 	if resolved.action {
-		return buildSingleActionTarget(manager, resolved.path)
+		return runAllBuildTargetsWithJSONWriter(ctx, manager, []string{resolved.path}, nil, jsonWriter)
 	}
 	if resolved.space {
-		return runBuildAll(manager, nil, []string{resolved.path})
+		return runAllBuildTargetsWithJSONWriter(ctx, manager, nil, []string{resolved.path}, jsonWriter)
 	}
 	if len(resolved.actions) == 0 && len(resolved.spaces) == 0 {
 		if resolved.appID != "" {
-			return buildEmptyAppTarget(manager, fsys, target, resolved.appID)
+			return buildEmptyAppTargetWithJSONWriterMode(ctx, manager, fsys, target, resolved.appID, jsonWriter, allowEmptyApp)
 		}
 		return fmt.Errorf("no actions or spaces found in %s", target)
 	}
 	if resolved.appID != "" {
-		return runBuildAll(manager, resolved.actions, resolved.spaces, buildAgentTarget{appID: resolved.appID, fsys: fsys})
+		return runAllBuildTargetsWithJSONWriter(ctx, manager, resolved.actions, resolved.spaces, jsonWriter, buildAgentTarget{appID: resolved.appID, fsys: fsys})
 	}
-	return runBuildAll(manager, resolved.actions, resolved.spaces)
+	return runAllBuildTargetsWithJSONWriter(ctx, manager, resolved.actions, resolved.spaces, jsonWriter)
 }
 
 type resolvedBuildTarget struct {
@@ -351,6 +448,14 @@ func buildSingleActionTarget(manager *build.BuildManager, actionDir string) erro
 }
 
 func buildEmptyAppTarget(manager *build.BuildManager, fsys fsx.FileSystem, target, appID string) error {
+	return buildEmptyAppTargetWithJSONWriter(context.Background(), manager, fsys, target, appID, nil)
+}
+
+func buildEmptyAppTargetWithJSONWriter(ctx context.Context, manager *build.BuildManager, fsys fsx.FileSystem, target, appID string, jsonWriter io.Writer) error {
+	return buildEmptyAppTargetWithJSONWriterMode(ctx, manager, fsys, target, appID, jsonWriter, false)
+}
+
+func buildEmptyAppTargetWithJSONWriterMode(ctx context.Context, manager *build.BuildManager, fsys fsx.FileSystem, target, appID string, jsonWriter io.Writer, allowEmptyApp bool) error {
 	targetInfo := buildAgentTarget{appID: appID, fsys: fsys}
 	findings, err := collectAgentProblems(fsys, []buildAgentTarget{targetInfo})
 	if err != nil {
@@ -363,7 +468,10 @@ func buildEmptyAppTarget(manager *build.BuildManager, fsys fsx.FileSystem, targe
 	targetInfo.checked = true
 	targetInfo.problems = findings[0].problems
 	if declared || len(targetInfo.problems) > 0 {
-		return runBuildAll(manager, nil, nil, targetInfo)
+		return runAllBuildTargetsWithJSONWriter(ctx, manager, nil, nil, jsonWriter, targetInfo)
+	}
+	if allowEmptyApp {
+		return nil
 	}
 	return fmt.Errorf("no actions or spaces found in %s", target)
 }
@@ -501,9 +609,13 @@ func printBuildNotes(w io.Writer, results []buildResult) {
 // This ensures maximum utilization of CPU cores by not waiting for all actions
 // to finish before starting space builds.
 func runBuildAll(manager *build.BuildManager, actionDirs, spaceDirs []string, agentTargets ...buildAgentTarget) error {
+	return runAllBuildTargetsWithJSONWriter(context.Background(), manager, actionDirs, spaceDirs, nil, agentTargets...)
+}
+
+func runAllBuildTargetsWithJSONWriter(ctx context.Context, manager *build.BuildManager, actionDirs, spaceDirs []string, jsonWriter io.Writer, agentTargets ...buildAgentTarget) error {
 	totalCount := len(actionDirs) + len(spaceDirs)
 	results := make([]buildResult, totalCount)
-	ctx := context.Background()
+	var progressErr error
 
 	// Collect all names for the progress UI
 	var allNames []string
@@ -514,55 +626,40 @@ func runBuildAll(manager *build.BuildManager, actionDirs, spaceDirs []string, ag
 		allNames = append(allNames, " [Space] "+filepath.Base(dir))
 	}
 
-	buildFn := func(report build.ProgressReporter) {
-		sem := make(chan struct{}, manager.BuildConcurrency())
-		var wg sync.WaitGroup
-
-		// Launch action builds
+	buildFn := func(runCtx context.Context, report build.ProgressReporter) {
+		workers := make([]buildWorker, totalCount)
 		for i, dir := range actionDirs {
-			wg.Add(1)
-			go func(idx int, dir string) {
-				defer wg.Done()
-				sem <- struct{}{}
-				defer func() { <-sem }()
+			workers[i] = buildWorker{name: filepath.Base(dir), run: func(workerCtx context.Context) buildResult {
 				var reporter build.ProgressReporter
 				if report != nil {
 					reporter = func(item, status string, done bool, err error) {
 						report("[Action] "+item, status, done, err)
 					}
 				}
-				res := manager.BuildAction(ctx, dir, reporter)
-				results[idx] = buildResult{name: res.ActionName, isSpace: false, err: res.Error, notes: res.Notes}
-			}(i, dir)
+				res := manager.BuildAction(workerCtx, dir, reporter)
+				return buildResult{name: res.ActionName, isSpace: false, err: res.Error, notes: res.Notes}
+			}}
 		}
-
-		// Launch space builds in the same pool
 		for i, dir := range spaceDirs {
-			wg.Add(1)
-			go func(idx int, dir string) {
-				defer wg.Done()
-				sem <- struct{}{}
-				defer func() { <-sem }()
+			workers[len(actionDirs)+i] = buildWorker{name: filepath.Base(dir), isSpace: true, run: func(workerCtx context.Context) buildResult {
 				var reporter build.ProgressReporter
 				if report != nil {
 					reporter = func(item, status string, done bool, err error) {
 						report(" [Space] "+item, status, done, err)
 					}
 				}
-				res := manager.BuildSpace(ctx, dir, reporter)
-				results[idx] = buildResult{name: res.SpaceName, isSpace: true, err: res.Error}
-			}(len(actionDirs)+i, dir)
+				res := manager.BuildSpace(workerCtx, dir, reporter)
+				return buildResult{name: res.SpaceName, isSpace: true, err: res.Error}
+			}}
 		}
-
-		wg.Wait()
+		results = runBuildWorkers(runCtx, manager.BuildConcurrency(), workers)
 	}
 
 	if !jsonOutput && totalCount > 0 {
-		if err := runWithProgress(allNames, buildFn); err != nil {
-			return err
-		}
+		progressErr = runBuildProgress(ctx, buildProgressSetting(ctx), allNames, buildFn)
 	} else {
-		buildFn(nil)
+		buildFn(ctx, nil)
+		progressErr = ctx.Err()
 	}
 
 	// Summarize results
@@ -615,7 +712,7 @@ func runBuildAll(manager *build.BuildManager, actionDirs, spaceDirs []string, ag
 
 	if jsonOutput {
 		status := "complete"
-		if len(agentProblemList) > 0 {
+		if totalFailures > 0 || len(agentProblemList) > 0 {
 			status = "failed"
 		}
 		document := map[string]interface{}{
@@ -631,7 +728,7 @@ func runBuildAll(manager *build.BuildManager, actionDirs, spaceDirs []string, ag
 		if len(agentTargets) > 0 {
 			document["agent_problems"] = agentProblemsJSON(agentProblemList)
 		}
-		if err := printJSON(document); err != nil {
+		if err := printBuildJSON(jsonWriter, document); err != nil {
 			return err
 		}
 		// Fall through to the failure below rather than returning here. The
@@ -683,6 +780,9 @@ func runBuildAll(manager *build.BuildManager, actionDirs, spaceDirs []string, ag
 	// and returned as success, so the machine-readable mode — the one a pipeline
 	// uses — was the one that could not fail. A gate that only closes when a
 	// human is watching is not a gate.
+	if progressErr != nil {
+		return fmt.Errorf("build interrupted: %w", progressErr)
+	}
 	if totalFailures > 0 {
 		var parts []string
 		if actionFailures > 0 {
@@ -700,8 +800,57 @@ func runBuildAll(manager *build.BuildManager, actionDirs, spaceDirs []string, ag
 	if len(agentProblemList) > 0 {
 		return fmt.Errorf("build failed because of %s", agentProblemCount(len(agentProblemList)))
 	}
-
 	return nil
+}
+
+func buildProgressSetting(ctx context.Context) string {
+	setting, ok := ctx.Value(buildProgressSettingKey{}).(string)
+	if !ok || setting == "" {
+		return "auto"
+	}
+	return setting
+}
+
+func printBuildJSON(out io.Writer, document interface{}) error {
+	if out != nil {
+		return printJSONTo(out, document)
+	}
+	return printJSON(document)
+}
+
+type buildWorker struct {
+	name    string
+	isSpace bool
+	run     func(context.Context) buildResult
+}
+
+func runBuildWorkers(ctx context.Context, concurrency int, workers []buildWorker) []buildResult {
+	results := make([]buildResult, len(workers))
+	sem := make(chan struct{}, concurrency)
+	var wg sync.WaitGroup
+	for i, worker := range workers {
+		wg.Add(1)
+		go func(index int, worker buildWorker) {
+			defer wg.Done()
+			select {
+			case sem <- struct{}{}:
+			case <-ctx.Done():
+				results[index] = buildResult{name: worker.name, isSpace: worker.isSpace, err: ctx.Err()}
+				return
+			}
+			defer func() { <-sem }()
+			if err := ctx.Err(); err != nil {
+				results[index] = buildResult{name: worker.name, isSpace: worker.isSpace, err: err}
+				return
+			}
+			results[index] = worker.run(ctx)
+			if ctx.Err() != nil && results[index].err == nil {
+				results[index].err = ctx.Err()
+			}
+		}(i, worker)
+	}
+	wg.Wait()
+	return results
 }
 
 func printBuildLockNotice(actionDirs, spaceDirs []string, out io.Writer) {

@@ -131,7 +131,8 @@ Simple Platform is a **Schema-First Application Platform**. You define your appl
 - **Declarative vs. Imperative:**
   - **Data & UI:** SCL declares data and platform views; app Spaces supply custom frontend code.
   - **Logic:** Imperative (TypeScript/Go compiled to WASM).
-- **Compilation:** Build Actions/Spaces first; `simple deploy` publishes artifacts and installs them unless `--no-install` is set.
+- **Compilation:** `simple deploy` builds the app's Actions and Spaces before it publishes them, and installs them unless `--no-install` is set. It also builds during `--dry-run`.
+- **Go Actions:** `simple build` generates a Go action's metadata and reports that the platform compiles its module when the app is deployed.
 
 ---
 

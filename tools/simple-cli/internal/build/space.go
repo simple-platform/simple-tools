@@ -9,7 +9,10 @@ import (
 	"simple-cli/internal/fsx"
 )
 
-var ExecCommandFunc = exec.Command
+var (
+	ExecCommandFunc        = exec.Command
+	ExecCommandContextFunc = exec.CommandContext
+)
 
 // FindSpaces searches for space directories within an app directory.
 // It looks for directories containing 'package.json' inside the 'spaces' subdirectory.
@@ -73,9 +76,15 @@ func (m *BuildManager) BuildSpace(ctx context.Context, spaceDir string, onProgre
 
 	if BuildDependenciesNeedInstall(fsx.OSFileSystem{}, spaceDir) {
 		report("Installing dependencies...")
-		if err := EnsureDependenciesFunc(spaceDir); err != nil {
+		var installErr error
+		if ctx.Done() == nil {
+			installErr = EnsureDependenciesFunc(spaceDir)
+		} else {
+			installErr = EnsureDependenciesContext(ctx, spaceDir)
+		}
+		if installErr != nil {
 			report("Failed")
-			return SpaceBuildResult{SpaceName: spaceName, Error: fmt.Errorf("npm install failed: %w", err)}
+			return SpaceBuildResult{SpaceName: spaceName, Error: fmt.Errorf("npm install failed: %w", installErr)}
 		}
 	}
 
@@ -83,7 +92,12 @@ func (m *BuildManager) BuildSpace(ctx context.Context, spaceDir string, onProgre
 
 	// Default vite build puts output in dist/ directory.
 	// We'll run `npm run build` which should be defined in package.json
-	cmd := ExecCommandFunc("npm", "run", "build")
+	var cmd *exec.Cmd
+	if ctx.Done() == nil {
+		cmd = ExecCommandFunc("npm", "run", "build")
+	} else {
+		cmd = ExecCommandContextFunc(ctx, "npm", "run", "build")
+	}
 	cmd.Dir = spaceDir
 
 	if !m.options.Verbose || onProgress != nil {

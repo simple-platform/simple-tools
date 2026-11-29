@@ -86,9 +86,8 @@ This document defines the **standard operating procedure** for building and modi
     repeated top-level blocks with the same kind and parser name in one app.
     Parser failures include the parser's line when available; otherwise the
     report says no line was provided. `--fix` leaves `.scl` files unchanged.
-2.  `simple build <app_id>` (when Actions or Spaces exist)
-3.  `simple test`
-4.  `simple deploy apps/<app_id> --env <env>` (when deployment is requested)
+2.  `simple test`
+3.  `simple deploy apps/<app_id> --env <env>` (when deployment is requested; deploy builds the app first)
     - _Ref:_ `.simple/context/cli-manifest.json` (Command: "deploy")
 
 Action and space dependencies use their `package-lock.json` files. `simple build`

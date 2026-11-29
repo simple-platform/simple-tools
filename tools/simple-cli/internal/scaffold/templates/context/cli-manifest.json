@@ -175,7 +175,7 @@
     },
     "deploy": {
       "usage": "simple deploy <app-path>",
-      "description": "Run app checks, then deploy the application to the platform",
+      "description": "Build the app and run its checks before deploying it to the platform",
       "args": [
         { "name": "app-path", "type": "string", "description": "Path to the application directory" }
       ],
@@ -190,7 +190,7 @@
     },
     "build": {
       "usage": "simple build [target]",
-      "description": "Build app targets and check agent guidance after building actions; a single action or space target skips agent checks"
+      "description": "Build app targets and check agent guidance after building actions; Go actions generate metadata here and are compiled by the platform at deploy"
     },
     "lint": {
       "usage": "simple lint [target]",
