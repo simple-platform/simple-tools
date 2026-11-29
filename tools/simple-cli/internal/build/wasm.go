@@ -1,6 +1,7 @@
 package build
 
 import (
+	"context"
 	"fmt"
 	"io/fs"
 	"os"
@@ -219,6 +220,11 @@ func EnsureCargo() (string, error) {
 // missing component. Refusing here turns that into the one command that fixes
 // it.
 func EnsureRustWasmTarget() error {
+	return EnsureRustWasmTargetContext(context.Background())
+}
+
+// EnsureRustWasmTargetContext checks the Rust target with the build context.
+func EnsureRustWasmTargetContext(ctx context.Context) error {
 	rustc, err := exec.LookPath("rustc")
 	if err != nil {
 		return fmt.Errorf("rustc was not found on PATH, and this action is written in Rust. Install a Rust toolchain (%s), then build again", InstallRustURL)
@@ -229,7 +235,7 @@ func EnsureRustWasmTarget() error {
 	// two different questions: a non-zero exit means this rustc has never heard
 	// of the target, and a path that does not exist means it knows the target
 	// but the component was never added.
-	out, err := exec.Command(rustc, "--print", "target-libdir", "--target", RustWasmTarget).Output()
+	out, err := exec.CommandContext(ctx, rustc, "--print", "target-libdir", "--target", RustWasmTarget).Output()
 	if err != nil {
 		return fmt.Errorf("this rustc does not know the %s target. Install a current Rust toolchain (%s), then build again", RustWasmTarget, InstallRustURL)
 	}
@@ -247,6 +253,15 @@ func dirExists(path string) bool {
 }
 
 func CompileToWasm(javyPath, jsPath, pluginPath, outputPath string) error {
+	return compileToWasm(exec.Command, javyPath, jsPath, pluginPath, outputPath)
+}
+
+// CompileToWasmContext runs javy with the build's cancellation context.
+func CompileToWasmContext(ctx context.Context, javyPath, jsPath, pluginPath, outputPath string) error {
+	return compileToWasm(func(name string, args ...string) *exec.Cmd { return exec.CommandContext(ctx, name, args...) }, javyPath, jsPath, pluginPath, outputPath)
+}
+
+func compileToWasm(command func(string, ...string) *exec.Cmd, javyPath, jsPath, pluginPath, outputPath string) error {
 	args := []string{
 		"build",
 		jsPath,
@@ -256,7 +271,7 @@ func CompileToWasm(javyPath, jsPath, pluginPath, outputPath string) error {
 		args = append(args, "-C", fmt.Sprintf("plugin=%s", pluginPath))
 	}
 
-	cmd := exec.Command(javyPath, args...)
+	cmd := command(javyPath, args...)
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("javy build failed: %s: %w", string(output), err)
@@ -265,10 +280,19 @@ func CompileToWasm(javyPath, jsPath, pluginPath, outputPath string) error {
 }
 
 func OptimizeWasm(wasmOptPath, inputPath, outputPath string, flags []string) error {
+	return optimizeWasm(exec.Command, wasmOptPath, inputPath, outputPath, flags)
+}
+
+// OptimizeWasmContext runs wasm-opt with the build's cancellation context.
+func OptimizeWasmContext(ctx context.Context, wasmOptPath, inputPath, outputPath string, flags []string) error {
+	return optimizeWasm(func(name string, args ...string) *exec.Cmd { return exec.CommandContext(ctx, name, args...) }, wasmOptPath, inputPath, outputPath, flags)
+}
+
+func optimizeWasm(command func(string, ...string) *exec.Cmd, wasmOptPath, inputPath, outputPath string, flags []string) error {
 	args := append([]string{}, flags...)
 	args = append(args, inputPath, "-o", outputPath)
 
-	cmd := exec.Command(wasmOptPath, args...)
+	cmd := command(wasmOptPath, args...)
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("wasm-opt failed: %s: %w", string(output), err)

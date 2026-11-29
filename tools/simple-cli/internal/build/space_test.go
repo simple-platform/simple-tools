@@ -9,6 +9,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"simple-cli/internal/fsx"
 )
 
 func TestFindSpaces(t *testing.T) {
@@ -113,6 +116,55 @@ func TestBuildSpace_DependencyError(t *testing.T) {
 	if result.SpaceName != "space" {
 		t.Errorf("Expected space name 'space', got '%s'", result.SpaceName)
 	}
+}
+
+func TestBuildSpaceCancellationStopsBuildCommand(t *testing.T) {
+	spaceDir := filepath.Join(t.TempDir(), "space")
+	if err := os.MkdirAll(spaceDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	for path, data := range map[string]string{
+		filepath.Join(spaceDir, "package.json"):      `{"name":"space"}`,
+		filepath.Join(spaceDir, "package-lock.json"): "{}",
+	} {
+		if err := os.WriteFile(path, []byte(data), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := RecordInstall(fsx.OSFileSystem{}, spaceDir); err != nil {
+		t.Fatal(err)
+	}
+
+	original := ExecCommandContextFunc
+	started := make(chan struct{})
+	ExecCommandContextFunc = func(ctx context.Context, _ string, _ ...string) *exec.Cmd {
+		close(started)
+		cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=TestBuildSpaceCommandHelperProcess")
+		cmd.Env = append(os.Environ(), "BLOCK_BUILD_HELPER=1")
+		return cmd
+	}
+	t.Cleanup(func() { ExecCommandContextFunc = original })
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan SpaceBuildResult, 1)
+	go func() { done <- NewBuildManager(DefaultBuildOptions()).BuildSpace(ctx, spaceDir, nil) }()
+	<-started
+	cancel()
+	select {
+	case result := <-done:
+		if result.Error == nil {
+			t.Fatal("BuildSpace() error = nil, want cancelled command failure")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("BuildSpace() did not return after cancellation")
+	}
+}
+
+func TestBuildSpaceCommandHelperProcess(t *testing.T) {
+	if os.Getenv("BLOCK_BUILD_HELPER") != "1" {
+		return
+	}
+	select {}
 }
 
 func fakeExecCommandSuccess(command string, args ...string) *exec.Cmd {

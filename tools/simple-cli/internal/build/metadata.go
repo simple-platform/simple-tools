@@ -1,6 +1,7 @@
 package build
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -59,12 +60,17 @@ func ExtractMetadata(fs fsx.FileSystem, actionDir string) error {
 // author. They are empty when the generator had nothing to say, and they never
 // make a build fail.
 func ExtractMetadataWithNotes(fs fsx.FileSystem, actionDir string) (string, error) {
+	return ExtractMetadataWithNotesContext(context.Background(), fs, actionDir)
+}
+
+// ExtractMetadataWithNotesContext runs the generator with the build context.
+func ExtractMetadataWithNotesContext(ctx context.Context, fs fsx.FileSystem, actionDir string) (string, error) {
 	lang, err := detectActionLanguage(fs, actionDir)
 	if err != nil {
 		return "", fmt.Errorf("failed to detect action language: %w", err)
 	}
 
-	notes, err := describeActionFromSource(fs, actionDir, lang)
+	notes, err := describeActionFromSourceContext(ctx, fs, actionDir, lang)
 	if err != nil {
 		return "", discardStaleActionJSON(fs, actionDir, err)
 	}

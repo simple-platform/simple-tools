@@ -1,6 +1,7 @@
 package build
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -11,10 +12,19 @@ import (
 const sdkPackage = "@simpleplatform/sdk"
 
 func BundleJS(dir, entryPoint, outFile string, minify bool, defines map[string]string) error {
+	return bundleJS(context.Background(), exec.Command, dir, entryPoint, outFile, minify, defines)
+}
+
+// BundleJSContext runs npx with the build's cancellation context.
+func BundleJSContext(ctx context.Context, dir, entryPoint, outFile string, minify bool, defines map[string]string) error {
+	return bundleJS(ctx, func(name string, args ...string) *exec.Cmd { return exec.CommandContext(ctx, name, args...) }, dir, entryPoint, outFile, minify, defines)
+}
+
+func bundleJS(_ context.Context, command func(string, ...string) *exec.Cmd, dir, entryPoint, outFile string, minify bool, defines map[string]string) error {
 	if err := requireLocalPackage(dir, "esbuild"); err != nil {
 		return err
 	}
-	cmd := exec.Command("npx", esbuildCommandArgs(entryPoint, outFile, minify, defines)...)
+	cmd := command("npx", esbuildCommandArgs(entryPoint, outFile, minify, defines)...)
 	cmd.Dir = dir
 
 	if output, err := cmd.CombinedOutput(); err != nil {

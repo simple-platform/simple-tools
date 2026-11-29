@@ -3,6 +3,7 @@ package build
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -86,7 +87,7 @@ var rustBrowserWasmOptFlags = []string{
 // A Rust action is a crate, so there is no dependency install and no bundling
 // step: cargo resolves and fetches what the manifest names as part of building
 // it, and the module comes out of the crate itself.
-func (m *BuildManager) buildRustAction(actionDir, actionName string, needsSync, needsAsync bool, describe func() error, report func(string)) ActionBuildResult {
+func (m *BuildManager) buildRustAction(ctx context.Context, actionDir, actionName string, needsSync, needsAsync bool, describe func() error, report func(string)) ActionBuildResult {
 	fail := func(err error) ActionBuildResult {
 		report("Failed")
 		return ActionBuildResult{ActionName: actionName, Error: err}
@@ -100,7 +101,12 @@ func (m *BuildManager) buildRustAction(actionDir, actionName string, needsSync, 
 	if err != nil {
 		return fail(err)
 	}
-	if err := EnsureRustWasmTargetFunc(); err != nil {
+	if ctx.Done() == nil {
+		err = EnsureRustWasmTargetFunc()
+	} else {
+		err = EnsureRustWasmTargetContext(ctx)
+	}
+	if err != nil {
 		return fail(err)
 	}
 	if needsAsync && m.tools.WasmOpt == "" {
@@ -160,7 +166,12 @@ func (m *BuildManager) buildRustAction(actionDir, actionName string, needsSync, 
 	// target/ before the next build starts.
 	if needsSync {
 		report("Compiling (Sync)...")
-		module, err := CargoBuildWasmFunc(cargoPath, actionDir, nil)
+		var module string
+		if ctx.Done() == nil {
+			module, err = CargoBuildWasmFunc(cargoPath, actionDir, nil)
+		} else {
+			module, err = CargoBuildWasmContext(ctx, cargoPath, actionDir, nil)
+		}
 		if err != nil {
 			return fail(fmt.Errorf("sync compile: %w", err))
 		}
@@ -174,7 +185,12 @@ func (m *BuildManager) buildRustAction(actionDir, actionName string, needsSync, 
 
 	if needsAsync {
 		report("Compiling (Async)...")
-		module, err := CargoBuildWasmFunc(cargoPath, actionDir, []string{RustAsyncFeature})
+		var module string
+		if ctx.Done() == nil {
+			module, err = CargoBuildWasmFunc(cargoPath, actionDir, []string{RustAsyncFeature})
+		} else {
+			module, err = CargoBuildWasmContext(ctx, cargoPath, actionDir, []string{RustAsyncFeature})
+		}
 		if err != nil {
 			return fail(fmt.Errorf("async compile: %w", err))
 		}
@@ -185,9 +201,16 @@ func (m *BuildManager) buildRustAction(actionDir, actionName string, needsSync, 
 		}
 
 		report("Optimizing (Async)...")
-		if err := OptimizeWasmFunc(m.tools.WasmOpt, asyncOriginal,
-			filepath.Join(buildDir, "release.async.wasm"), rustBrowserWasmOptFlags); err != nil {
-			return fail(fmt.Errorf("async optimize: %w", err))
+		var optimizeErr error
+		if ctx.Done() == nil {
+			optimizeErr = OptimizeWasmFunc(m.tools.WasmOpt, asyncOriginal,
+				filepath.Join(buildDir, "release.async.wasm"), rustBrowserWasmOptFlags)
+		} else {
+			optimizeErr = OptimizeWasmContext(ctx, m.tools.WasmOpt, asyncOriginal,
+				filepath.Join(buildDir, "release.async.wasm"), rustBrowserWasmOptFlags)
+		}
+		if optimizeErr != nil {
+			return fail(fmt.Errorf("async optimize: %w", optimizeErr))
 		}
 	}
 
@@ -206,6 +229,15 @@ func (m *BuildManager) buildRustAction(actionDir, actionName string, needsSync, 
 // the "render-diagnostics" half keeps compile errors as the text a developer
 // reads instead of turning them into JSON this would then have to unpack.
 func CargoBuildWasm(cargoPath, actionDir string, features []string) (string, error) {
+	return cargoBuildWasm(exec.Command, cargoPath, actionDir, features)
+}
+
+// CargoBuildWasmContext runs cargo with the build's cancellation context.
+func CargoBuildWasmContext(ctx context.Context, cargoPath, actionDir string, features []string) (string, error) {
+	return cargoBuildWasm(func(name string, args ...string) *exec.Cmd { return exec.CommandContext(ctx, name, args...) }, cargoPath, actionDir, features)
+}
+
+func cargoBuildWasm(command func(string, ...string) *exec.Cmd, cargoPath, actionDir string, features []string) (string, error) {
 	args := []string{
 		"build",
 		"--target", RustWasmTarget,
@@ -216,7 +248,7 @@ func CargoBuildWasm(cargoPath, actionDir string, features []string) (string, err
 		args = append(args, "--features", strings.Join(features, ","))
 	}
 
-	cmd := exec.Command(cargoPath, args...)
+	cmd := command(cargoPath, args...)
 	cmd.Dir = actionDir
 
 	var stdout, stderr bytes.Buffer

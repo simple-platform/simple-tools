@@ -24,8 +24,8 @@ const (
 	stepInstall  ui.StepID = "install"
 )
 
-// deployPlan is every step `simple deploy` shows. A dry run neither signs
-// in nor talks to the server, so its plan stops after collecting the files.
+// deployPlan is the publish workflow after the app build finishes. A dry run
+// neither signs in nor talks to the server, so its plan stops after collection.
 func deployPlan(env string, dryRun bool) []ui.Step {
 	if dryRun {
 		return []ui.Step{

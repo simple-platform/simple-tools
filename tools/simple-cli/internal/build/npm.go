@@ -2,12 +2,14 @@ package build
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
+	"os/exec"
 	"path/filepath"
 	"slices"
 
@@ -36,6 +38,11 @@ func EnsureDependencies(dir string) error {
 	return installDependencies(dir, false)
 }
 
+// EnsureDependenciesContext installs packages with the build's cancellation context.
+func EnsureDependenciesContext(ctx context.Context, dir string) error {
+	return installDependenciesContext(ctx, dir, false)
+}
+
 // UpdateDependencies deliberately asks npm to select versions from package.json
 // and write the resulting lock file.
 func UpdateDependencies(dir string) error {
@@ -43,6 +50,18 @@ func UpdateDependencies(dir string) error {
 }
 
 func installDependencies(dir string, update bool) error {
+	return installDependenciesWithCommand(dir, update, func(name string, args ...string) *exec.Cmd {
+		return ExecCommandFunc(name, args...)
+	})
+}
+
+func installDependenciesContext(ctx context.Context, dir string, update bool) error {
+	return installDependenciesWithCommand(dir, update, func(name string, args ...string) *exec.Cmd {
+		return exec.CommandContext(ctx, name, args...)
+	})
+}
+
+func installDependenciesWithCommand(dir string, update bool, command func(string, ...string) *exec.Cmd) error {
 	fsys := fsx.OSFileSystem{}
 	before, readErr := fingerprint(fsys, dir, packageFiles)
 	beforeManifest, manifestReadErr := fingerprint(fsys, dir, []string{"package.json", ".npmrc"})
@@ -52,7 +71,7 @@ func installDependencies(dir string, update bool) error {
 		return err
 	}
 
-	cmd := ExecCommandFunc("npm", args...)
+	cmd := command("npm", args...)
 	cmd.Dir = dir
 	if output, err := cmd.CombinedOutput(); err != nil {
 		if args[0] == "ci" {

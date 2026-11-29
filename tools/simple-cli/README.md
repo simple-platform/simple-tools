@@ -140,7 +140,8 @@ simple new action com.mycompany.crm send-email "Send Email" \
 
 ### `simple build`
 
-Build all actions within an application.
+Build an application's actions and spaces. A Go action succeeds after its
+metadata is generated; the note says the platform compiles its module at deploy.
 
 **Usage:**
 
@@ -254,7 +255,7 @@ lock file.
 
 ### `simple deploy`
 
-Deploy an application to an environment: bump the version in `app.scl`, upload the files the server does not have yet, publish the version, and install it.
+Deploy an application to an environment: build its actions and spaces, bump the version in `app.scl`, upload the files the server does not have yet, publish the version, and install it. Deploy runs the same app build and agent checks as `simple build <app>` before it collects files. A failed build stops deploy, and `--dry-run` builds too.
 
 **Usage:**
 
@@ -307,7 +308,7 @@ A deploy runs as a list of steps: load project config, authenticate, bump versio
 
 **Failures and interrupts:** when a deploy fails or is interrupted, it says what it left behind before the error: `app.scl` already bumped on disk, or a publish or install the server may still finish after the CLI stopped waiting, and the `simple install` command to run next. Ctrl+C or `SIGTERM` stops the deploy gracefully: the current step gets up to 2 seconds to stop (on a terminal, `Waiting for "<step>" to stop` shows while it does), and the error names where the interrupt stopped it, e.g. `deploy interrupted during "Upload files" after 4.2s`. A second Ctrl+C exits at once. The exit code is 1. On a terminal, Ctrl+Z suspends the deploy as usual.
 
-**Dry run:** `--dry-run` loads `simple.scl` and `app.scl`, computes the version a deploy would bump to, collects the files and lists them, sorted by path. It does not sign in (the environment's API key need not be set), does not connect to the server and does not write `app.scl`, so the listed `app.scl` hash is the file as it is on disk; a real deploy uploads it with the new version.
+**Dry run:** `--dry-run` builds the app, loads `simple.scl` and `app.scl`, computes the version a deploy would bump to, collects the files and lists them, sorted by path. It does not sign in (the environment's API key need not be set), does not connect to the server and does not write `app.scl`, so the listed `app.scl` hash is the file as it is on disk; a real deploy uploads it with the new version.
 
 **JSON output (`--json`):** stdout carries at most one JSON document and nothing else, and no progress is printed. A `.env` file that fails to load is still reported, as a plain `warning: ...` line on stderr. Errors go to stderr as `{"error": "..."}` and the exit code is 1.
 

@@ -18,11 +18,47 @@ var (
 	EnsureJavyFunc                = EnsureJavy
 	EnsureWasmOptFunc             = EnsureWasmOpt
 	EnsureDependenciesFunc        = EnsureDependencies
-	ExtractMetadataFunc           = ExtractMetadataWithNotes
-	BundleJSFunc                  = BundleJS
-	BundleAsyncFunc               = BundleAsync
-	CompileToWasmFunc             = CompileToWasm
-	OptimizeWasmFunc              = OptimizeWasm
+	EnsureDependenciesContextFunc = func(ctx context.Context, dir string) error {
+		if ctx.Done() == nil {
+			return EnsureDependenciesFunc(dir)
+		}
+		return EnsureDependenciesContext(ctx, dir)
+	}
+	ExtractMetadataFunc        = ExtractMetadataWithNotes
+	ExtractMetadataContextFunc = func(ctx context.Context, fs fsx.FileSystem, dir string) (string, error) {
+		if ctx.Done() == nil {
+			return ExtractMetadataFunc(fs, dir)
+		}
+		return ExtractMetadataWithNotesContext(ctx, fs, dir)
+	}
+	BundleJSFunc        = BundleJS
+	BundleJSContextFunc = func(ctx context.Context, dir, entry, out string, min bool, defs map[string]string) error {
+		if ctx.Done() == nil {
+			return BundleJSFunc(dir, entry, out, min, defs)
+		}
+		return BundleJSContext(ctx, dir, entry, out, min, defs)
+	}
+	BundleAsyncFunc        = BundleAsync
+	BundleAsyncContextFunc = func(ctx context.Context, dir, entry, out string) error {
+		if ctx.Done() == nil {
+			return BundleAsyncFunc(dir, entry, out)
+		}
+		return BundleAsyncContext(ctx, dir, entry, out)
+	}
+	CompileToWasmFunc        = CompileToWasm
+	CompileToWasmContextFunc = func(ctx context.Context, javy, js, plugin, output string) error {
+		if ctx.Done() == nil {
+			return CompileToWasmFunc(javy, js, plugin, output)
+		}
+		return CompileToWasmContext(ctx, javy, js, plugin, output)
+	}
+	OptimizeWasmFunc        = OptimizeWasm
+	OptimizeWasmContextFunc = func(ctx context.Context, tool, input, output string, flags []string) error {
+		if ctx.Done() == nil {
+			return OptimizeWasmFunc(tool, input, output, flags)
+		}
+		return OptimizeWasmContext(ctx, tool, input, output, flags)
+	}
 	DetectActionLanguageFunc      = DetectActionLanguage
 	ParseExecutionEnvironmentFunc = ParseExecutionEnvironment
 	EnsureCargoFunc               = EnsureCargo
@@ -233,16 +269,16 @@ func (m *BuildManager) BuildAction(ctx context.Context, actionDir string, onProg
 	var notes string
 	describe := func() error {
 		var err error
-		notes, err = ExtractMetadataFunc(fsx.OSFileSystem{}, actionDir)
+		notes, err = ExtractMetadataContextFunc(ctx, fsx.OSFileSystem{}, actionDir)
 		return err
 	}
 
 	var result ActionBuildResult
 	switch lang {
 	case LanguageTypeScript:
-		result = m.buildTypeScriptAction(actionDir, actionName, needsSync, needsAsync, describe, report)
+		result = m.buildTypeScriptAction(ctx, actionDir, actionName, needsSync, needsAsync, describe, report)
 	case LanguageRust:
-		result = m.buildRustAction(actionDir, actionName, needsSync, needsAsync, describe, report)
+		result = m.buildRustAction(ctx, actionDir, actionName, needsSync, needsAsync, describe, report)
 	case LanguageGo:
 		result = m.buildGoAction(actionName, describe, report)
 	default:
@@ -258,42 +294,15 @@ func (m *BuildManager) BuildAction(ctx context.Context, actionDir string, onProg
 		}
 	}
 
-	result.Notes = notes
+	if result.Notes == "" {
+		result.Notes = notes
+	} else if notes != "" {
+		result.Notes += "\n" + notes
+	}
 	return result
 }
 
-// buildGoAction describes a Go action, and says where its module comes from.
-//
-// DESCRIBING AN ACTION IS NOT COMPILING IT, AND ONLY ONE OF THE TWO BELONGS TO
-// THE PLATFORM. The module does: a Go action is compiled when the app is
-// deployed, and this CLI has no part in that. The description does not — the
-// sentences a model reads, the input schema a caller is validated against and
-// the action's statement about whether an agent may call it are all generated
-// from the source by the same generator every other language goes through, and
-// nothing else in a developer's loop generates them.
-//
-// Saying "the platform compiles this" and returning was therefore an answer to
-// a question nobody had asked. A Go action reached this tool, was told where its
-// module comes from, and went away with whatever action.json an earlier run had
-// left beside it — or with none at all, which the platform's own build reads as
-// an action that has never been built. A whole app written in Go could be built
-// by this tool with no file describing any of it, and the run said nothing,
-// because the step that would have said something was never reached.
-//
-// AN ACTION THAT CANNOT BE DESCRIBED FROM ITS OWN SOURCE DOES NOT BUILD, which
-// is the sentence the other two languages already enforce. The failure is
-// carried out whole rather than summarised: a refusal is the exact sentence its
-// author has to read to fix their source, and every other failure this step
-// raises already names what could not be done.
-//
-// IT ENDS IN A FAILURE EVEN WHEN EVERY STEP WORKED, because the module is half
-// of what a build is asked for and this half is not produced here. The progress
-// view repaints each row in place and is torn down when the run ends, so a
-// status reported into it is gone before it can be read — the error is the only
-// thing that survives to reach a developer, and a Go action reported as built
-// leaves one waiting for an artifact that was never going to appear. What the
-// build did do is named in the same sentence, so the failure is not read as
-// nothing having happened.
+// buildGoAction generates metadata and leaves compilation to the platform.
 func (*BuildManager) buildGoAction(actionName string, describe func() error, report func(string)) ActionBuildResult {
 	fail := func(err error) ActionBuildResult {
 		report("Failed")
@@ -305,15 +314,16 @@ func (*BuildManager) buildGoAction(actionName string, describe func() error, rep
 		return fail(err)
 	}
 
-	return fail(fmt.Errorf("this action is written in Go: its action.json was written here from its source, and its module was not, because this CLI does not compile Go — the platform compiles a Go action when the app is deployed"))
+	report("Done")
+	return ActionBuildResult{ActionName: actionName, Notes: "The platform compiles this Go action when the app is deployed."}
 }
 
-func (m *BuildManager) buildTypeScriptAction(actionDir, actionName string, needsSync, needsAsync bool, describe func() error, report func(string)) ActionBuildResult {
+func (m *BuildManager) buildTypeScriptAction(ctx context.Context, actionDir, actionName string, needsSync, needsAsync bool, describe func() error, report func(string)) ActionBuildResult {
 	// A build needs its own lock file before an install can be skipped. The test
 	// command may rely on packages hoisted from a workspace root instead.
 	if BuildDependenciesNeedInstall(fsx.OSFileSystem{}, actionDir) {
 		report("Installing dependencies...")
-		if err := EnsureDependenciesFunc(actionDir); err != nil {
+		if err := EnsureDependenciesContextFunc(ctx, actionDir); err != nil {
 			report("Failed")
 			return ActionBuildResult{ActionName: actionName, Error: fmt.Errorf("npm install failed: %w", err)}
 		}
@@ -362,7 +372,7 @@ func (m *BuildManager) buildTypeScriptAction(actionDir, actionName string, needs
 		go func() {
 			defer wg.Done()
 			report("Bundling (Sync)...")
-			syncBundleErr = BundleJSFunc(actionDir, "src/index.ts", syncBundle, true,
+			syncBundleErr = BundleJSContextFunc(ctx, actionDir, "src/index.ts", syncBundle, true,
 				map[string]string{"__ASYNC_BUILD__": "false"})
 		}()
 	}
@@ -371,7 +381,7 @@ func (m *BuildManager) buildTypeScriptAction(actionDir, actionName string, needs
 		go func() {
 			defer wg.Done()
 			report("Bundling (Async)...")
-			asyncBundleErr = BundleAsyncFunc(actionDir, "src/index.ts", asyncBundle)
+			asyncBundleErr = BundleAsyncContextFunc(ctx, actionDir, "src/index.ts", asyncBundle)
 		}()
 	}
 	wg.Wait()
@@ -395,7 +405,7 @@ func (m *BuildManager) buildTypeScriptAction(actionDir, actionName string, needs
 		go func() {
 			defer wg.Done()
 			report("Compiling (Sync)...")
-			syncCompileErr = CompileToWasmFunc(m.tools.Javy, syncBundle, m.tools.RuntimePluginSync, syncWasmOri)
+			syncCompileErr = CompileToWasmContextFunc(ctx, m.tools.Javy, syncBundle, m.tools.RuntimePluginSync, syncWasmOri)
 		}()
 	}
 	if needsAsync {
@@ -403,7 +413,7 @@ func (m *BuildManager) buildTypeScriptAction(actionDir, actionName string, needs
 		go func() {
 			defer wg.Done()
 			report("Compiling (Async)...")
-			asyncCompileErr = CompileToWasmFunc(m.tools.Javy, asyncBundle, m.tools.RuntimePluginAsync, asyncWasmOri)
+			asyncCompileErr = CompileToWasmContextFunc(ctx, m.tools.Javy, asyncBundle, m.tools.RuntimePluginAsync, asyncWasmOri)
 		}()
 	}
 	wg.Wait()
@@ -425,7 +435,7 @@ func (m *BuildManager) buildTypeScriptAction(actionDir, actionName string, needs
 		go func() {
 			defer wg.Done()
 			report("Optimizing (Sync)...")
-			syncOptErr = OptimizeWasmFunc(m.tools.WasmOpt, syncWasmOri,
+			syncOptErr = OptimizeWasmContextFunc(ctx, m.tools.WasmOpt, syncWasmOri,
 				filepath.Join(actionDir, "build", "release.wasm"),
 				[]string{"-Oz", "--disable-gc"})
 		}()
@@ -435,7 +445,7 @@ func (m *BuildManager) buildTypeScriptAction(actionDir, actionName string, needs
 		go func() {
 			defer wg.Done()
 			report("Optimizing (Async)...")
-			asyncOptErr = OptimizeWasmFunc(m.tools.WasmOpt, asyncWasmOri,
+			asyncOptErr = OptimizeWasmContextFunc(ctx, m.tools.WasmOpt, asyncWasmOri,
 				filepath.Join(actionDir, "build", "release.async.wasm"),
 				[]string{"-Oz", "--disable-gc", "--asyncify",
 					// Enable asyncify for the async build. The asyncify-imports argument declares

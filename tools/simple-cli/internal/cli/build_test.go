@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -12,10 +13,120 @@ import (
 	"simple-cli/internal/agents"
 	"simple-cli/internal/build"
 	"simple-cli/internal/fsx"
+	"simple-cli/internal/ui"
 	"sort"
 	"strings"
 	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
 )
+
+func TestCancelBuildOnCtrlCKeyCancelsContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	model := cancelBuildOnKeyModel{Model: ui.NewModel([]string{"[Action] slow"}), cancel: cancel}
+	_, command := model.Update(tea.KeyMsg{Type: tea.KeyCtrlC})
+	if command == nil {
+		t.Fatal("Ctrl+C did not ask the progress display to quit")
+	}
+	if !errors.Is(ctx.Err(), context.Canceled) {
+		t.Fatalf("build context error = %v, want Ctrl+C cancellation", ctx.Err())
+	}
+}
+
+func TestRunWithProgressReturnsCancelledContextError(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	err := runWithProgress(ctx, []string{"[Action] cancelled"}, func(ctx context.Context, _ build.ProgressReporter) {
+		<-ctx.Done()
+	})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("runWithProgress() error = %v, want context cancellation", err)
+	}
+}
+
+func TestBuildReturnsInterruptionErrorForCancelledContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	err := runAllBuildTargetsWithJSONWriter(ctx, build.NewBuildManager(build.DefaultBuildOptions()), nil, nil, nil)
+	if !errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), "build interrupted") {
+		t.Fatalf("build error = %v, want interruption error", err)
+	}
+}
+
+func TestRunBuildProgressUsesRequestedMode(t *testing.T) {
+	tests := []struct {
+		name    string
+		setting string
+		wantUI  bool
+	}{
+		{name: "plain output", setting: "plain"},
+		{name: "tty output", setting: "tty", wantUI: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			original := runBuildTTYProgress
+			uiCalled := false
+			runBuildTTYProgress = func(context.Context, []string, func(context.Context, build.ProgressReporter)) error {
+				uiCalled = true
+				return nil
+			}
+			t.Cleanup(func() { runBuildTTYProgress = original })
+			_ = runBuildProgress(context.Background(), tt.setting, []string{"tool"}, func(ctx context.Context, report build.ProgressReporter) {
+				report("tool", "Done", true, nil)
+			})
+			if uiCalled != tt.wantUI {
+				t.Errorf("terminal display called = %v, want %v", uiCalled, tt.wantUI)
+			}
+		})
+	}
+}
+
+func TestRunBuildWorkersCancellation(t *testing.T) {
+	for _, tt := range []struct {
+		name       string
+		cancelWork bool
+		wantStarts int
+		wantErrs   int
+	}{
+		{name: "all workers finish", wantStarts: 2},
+		{name: "cancellation stops queued workers and waits for active", cancelWork: true, wantStarts: 1, wantErrs: 2},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			started := make(chan struct{}, 2)
+			finished := make(chan struct{}, 2)
+			worker := func(name string) buildWorker {
+				return buildWorker{name: name, run: func(ctx context.Context) buildResult {
+					started <- struct{}{}
+					defer func() { finished <- struct{}{} }()
+					if tt.cancelWork {
+						cancel()
+						<-ctx.Done()
+					}
+					return buildResult{name: name}
+				}}
+			}
+			workers := []buildWorker{worker("first"), worker("second")}
+			results := runBuildWorkers(ctx, 1, workers)
+			if len(started) != tt.wantStarts {
+				t.Errorf("started workers = %d, want %d", len(started), tt.wantStarts)
+			}
+			if len(finished) != tt.wantStarts {
+				t.Errorf("finished workers before return = %d, want %d", len(finished), tt.wantStarts)
+			}
+			errCount := 0
+			for _, result := range results {
+				if result.err != nil {
+					errCount++
+				}
+			}
+			if errCount != tt.wantErrs {
+				t.Errorf("worker errors = %d, want %d: %+v", errCount, tt.wantErrs, results)
+			}
+		})
+	}
+}
 
 func TestProgressInputIsTerminalRejectsPipe(t *testing.T) {
 	input, output, err := os.Pipe()
@@ -105,6 +216,43 @@ func TestBuildEmptyAppTargetAgentChecks(t *testing.T) {
 				if result.Status != tt.wantStatus || len(result.AgentProblems) != tt.wantProblemN {
 					t.Errorf("JSON status/problems = %q/%d, want %q/%d", result.Status, len(result.AgentProblems), tt.wantStatus, tt.wantProblemN)
 				}
+			}
+		})
+	}
+}
+
+func TestBuildEmptyAppTargetModesEmptyApp(t *testing.T) {
+	originalCheck := checkBuildAgents
+	originalHasDeclarations := hasBuildAgentDeclarations
+	defer func() {
+		checkBuildAgents = originalCheck
+		hasBuildAgentDeclarations = originalHasDeclarations
+	}()
+	tests := []struct {
+		name          string
+		allowEmptyApp bool
+		wantErr       string
+	}{
+		{name: "simple build still rejects an empty app", wantErr: "no actions or spaces found"},
+		{name: "deploy accepts an empty app", allowEmptyApp: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			checkCalls := 0
+			checkBuildAgents = func(_ fsx.FileSystem, _, _ string) ([]agents.Problem, error) {
+				checkCalls++
+				return nil, nil
+			}
+			hasBuildAgentDeclarations = func(_ fsx.FileSystem, _, _ string) (bool, error) {
+				return false, nil
+			}
+			fsys := &fsx.MockFileSystem{Files: map[string][]byte{"apps/com.acme.shop/records": nil}}
+			err := buildEmptyAppTargetWithJSONWriterMode(context.Background(), build.NewBuildManager(build.BuildOptions{Concurrency: 1}), fsys, "apps/com.acme.shop", "com.acme.shop", nil, tt.allowEmptyApp)
+			if (err != nil) != (tt.wantErr != "") || (err != nil && !strings.Contains(err.Error(), tt.wantErr)) {
+				t.Fatalf("build empty app error = %v, want error containing %q", err, tt.wantErr)
+			}
+			if checkCalls != 1 {
+				t.Errorf("agent checker calls = %d, want 1", checkCalls)
 			}
 		})
 	}
@@ -459,7 +607,7 @@ func TestBuildAllAppsAgentChecks(t *testing.T) {
 			findBuildActions = func(appDir string) ([]string, error) { return tt.actions[filepath.Clean(appDir)], nil }
 			findBuildSpaces = func(appDir string) ([]string, error) { return tt.spaces[filepath.Clean(appDir)], nil }
 			runCalls := 0
-			runAllBuildTargets = func(_ *build.BuildManager, actions, spaces []string, targets ...buildAgentTarget) error {
+			runAllBuildTargets = func(_ context.Context, _ *build.BuildManager, actions, spaces []string, _ io.Writer, targets ...buildAgentTarget) error {
 				runCalls++
 				if len(targets) != tt.wantTargets {
 					t.Errorf("agent targets = %d, want %d", len(targets), tt.wantTargets)

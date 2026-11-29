@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -129,6 +130,10 @@ func TestCheckDependencyLocksUsesDevStudioMarkerForNoGitExemption(t *testing.T) 
 }
 
 func TestRunDeployWritesDevStudioLockNoticeToStderrInJSONMode(t *testing.T) {
+	originalBuild := deployAppBuild
+	deployAppBuild = func(context.Context, fsx.FileSystem, string, io.Writer, string) error { return nil }
+	t.Cleanup(func() { deployAppBuild = originalBuild })
+
 	root := t.TempDir()
 	app := filepath.Join(root, "apps", "com.acme.demo")
 	action := filepath.Join(app, "actions", "lookup")
