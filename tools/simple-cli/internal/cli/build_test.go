@@ -1011,3 +1011,70 @@ func TestPrintBuildNotes(t *testing.T) {
 		})
 	}
 }
+
+// TestEnsureBuildMetadataPackagesOnlyForTypeScript keeps a build from installing
+// the TypeScript metadata tools for a project with no TypeScript action.
+// Installing them adds them to the project's package.json, and only a
+// TypeScript action's metadata is read with them.
+func TestEnsureBuildMetadataPackagesOnlyForTypeScript(t *testing.T) {
+	tests := []struct {
+		name        string
+		actions     map[string]string // action name -> its source file
+		wantInstall bool
+	}{
+		{"no action", map[string]string{}, false},
+		{"a Rust action", map[string]string{"dispatch": "src/main.rs"}, false},
+		{"a Go action", map[string]string{"dispatch": "main.go"}, false},
+		{"a TypeScript action", map[string]string{"escalate": "src/index.ts"}, true},
+		{"Rust and TypeScript actions", map[string]string{"dispatch": "src/main.rs", "escalate": "index.ts"}, true},
+	}
+
+	// The same answer for `simple build --all` and for a build of one app.
+	modes := []struct {
+		name     string
+		buildAll bool
+		args     []string
+	}{
+		{"all apps", true, nil},
+		{"one app", false, []string{"com.acme.app"}},
+	}
+
+	for _, tt := range tests {
+		for _, mode := range modes {
+			t.Run(tt.name+", "+mode.name, func(t *testing.T) {
+				oldBuildAll, oldEnsure := buildAll, ensureMetadataPackagesFor
+				t.Cleanup(func() { buildAll, ensureMetadataPackagesFor = oldBuildAll, oldEnsure })
+				buildAll = mode.buildAll
+				installed := false
+				ensureMetadataPackagesFor = func(context.Context) error {
+					installed = true
+					return nil
+				}
+
+				t.Chdir(t.TempDir())
+				app := filepath.Join("apps", "com.acme.app")
+				if err := os.MkdirAll(app, fsx.DirPerm); err != nil {
+					t.Fatal(err)
+				}
+				for action, source := range tt.actions {
+					dir := filepath.Join(app, "actions", action)
+					if err := os.MkdirAll(filepath.Join(dir, filepath.Dir(source)), fsx.DirPerm); err != nil {
+						t.Fatal(err)
+					}
+					for _, file := range []string{"action.scl", source} {
+						if err := os.WriteFile(filepath.Join(dir, file), nil, fsx.FilePerm); err != nil {
+							t.Fatal(err)
+						}
+					}
+				}
+
+				if err := ensureBuildMetadataPackages(context.Background(), fsx.OSFileSystem{}, mode.args); err != nil {
+					t.Fatalf("ensureBuildMetadataPackages: %v", err)
+				}
+				if installed != tt.wantInstall {
+					t.Errorf("installed the metadata packages = %v, want %v", installed, tt.wantInstall)
+				}
+			})
+		}
+	}
+}
