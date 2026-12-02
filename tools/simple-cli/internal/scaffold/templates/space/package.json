@@ -11,15 +11,15 @@
   "dependencies": {
     "@simpleplatform/sdk": "^4.1.0",
     "@simpleplatform/ui-kit": "^0.4.0",
-    "react": "^18.3.0",
-    "react-dom": "^18.3.0"
+    "react": "^19.2.5",
+    "react-dom": "^19.2.5"
   },
   "devDependencies": {
     "@tailwindcss/vite": "4.3.5",
     "@testing-library/dom": "10.4.2",
     "@testing-library/react": "16.3.3",
-    "@types/react": "18.3.32",
-    "@types/react-dom": "18.3.7",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
     "@vitejs/plugin-react": "4.7.0",
     "@vitest/coverage-v8": "4.1.12",
     "happy-dom": "20.14.6",
