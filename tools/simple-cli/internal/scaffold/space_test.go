@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -669,5 +670,68 @@ func TestCreateSpaceStructure_RecordsDirError(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "failed to create records directory") {
 		t.Errorf("Expected 'failed to create records directory' error, got: %v", err)
+	}
+}
+
+// TestSpaceTemplateUsesReact19 keeps a new Space on the React its shadcn
+// components are written for. Those components take `ref` as a plain prop,
+// which React 18 drops without a warning, so a Radix popover, tooltip or menu
+// opened from one has no element to place itself against and never appears.
+func TestSpaceTemplateUsesReact19(t *testing.T) {
+	var manifest struct {
+		Dependencies    map[string]string `json:"dependencies"`
+		DevDependencies map[string]string `json:"devDependencies"`
+	}
+	readTemplateJSON(t, "templates/space/package.json", &manifest)
+
+	tests := []struct {
+		name string
+		got  string
+		want string
+	}{
+		{"react", manifest.Dependencies["react"], "^19.2.5"},
+		{"react-dom", manifest.Dependencies["react-dom"], "^19.2.5"},
+		{"@types/react", manifest.DevDependencies["@types/react"], "19.2.14"},
+		{"@types/react-dom", manifest.DevDependencies["@types/react-dom"], "19.2.3"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if tt.got != tt.want {
+				t.Errorf("space package.json %s = %q, want %q", tt.name, tt.got, tt.want)
+			}
+		})
+	}
+}
+
+// TestScaffoldedSpaceTypeChecksTheCodeItRuns keeps a new Space's own type check
+// passing on what a Space's code uses: Vite's `import.meta.env`, and the ES2021
+// and ES2022 built-ins (`replaceAll`, `at`, `Object.hasOwn`, `Intl.Segmenter`)
+// that every browser a Space runs in provides.
+func TestScaffoldedSpaceTypeChecksTheCodeItRuns(t *testing.T) {
+	written := make(map[string][]byte)
+	mockFS := &mockWriteTrackingFS{
+		written: written,
+		statFn:  func(name string) bool { return name == "/root/apps/com.acme.app" },
+	}
+	cfg := SpaceConfig{AppID: "com.acme.app", SpaceName: "my-space", DisplayName: "My Space"}
+	if err := CreateSpaceStructure(mockFS, TemplatesFS, "/root", cfg); err != nil {
+		t.Fatalf("scaffold Space from embedded templates: %v", err)
+	}
+	space := "/root/apps/com.acme.app/spaces/my-space/"
+
+	tsconfig := string(written[space+"tsconfig.json"])
+	lib := regexp.MustCompile(`"lib":\s*\[([^\]]*)\]`).FindStringSubmatch(tsconfig)
+	if lib == nil || !strings.Contains(lib[1], `"ES2022"`) {
+		t.Errorf("scaffolded tsconfig.json must name the ES2022 library, got %q", tsconfig)
+	}
+
+	include := regexp.MustCompile(`"include":\s*\[([^\]]*)\]`).FindStringSubmatch(tsconfig)
+	if include == nil || !strings.Contains(include[1], `"src"`) {
+		t.Errorf("scaffolded tsconfig.json must include src, where vite-env.d.ts lives, got %q", tsconfig)
+	}
+
+	viteEnv := string(written[space+"src/vite-env.d.ts"])
+	if !strings.Contains(viteEnv, `/// <reference types="vite/client" />`) {
+		t.Errorf("scaffolded Space must declare Vite's client types in src/vite-env.d.ts, got %q", viteEnv)
 	}
 }
