@@ -72,6 +72,11 @@ type Action struct {
 	Key, File                      string
 	Line                           int
 	Name, DisplayName, Description string
+	// CarriesToolSetting is true when the record sets both metadata and
+	// parameters_schema. The platform offers an action to an agent only when
+	// its record's metadata marks it as a tool, and reads the tool's input from
+	// parameters_schema; action.json alone is never read for either.
+	CarriesToolSetting bool
 }
 
 // ToolRef identifies either an action declared by this app or a platform tool.

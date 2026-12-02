@@ -1291,11 +1291,13 @@ func TestCreateTool(t *testing.T) {
 				if len(got.Records) != 4 {
 					t.Fatalf("unexpected written records: %#v", got.Records)
 				}
+				assertToolSettingRecord(t, fsys, "lookup-customer")
 			case "new Rust action is marked tool":
 				source := string(fsys.Files[filepath.Join(wiringRoot, "apps", wiringAppID, "actions", "summarize-order", "src", "main.rs")])
 				if !strings.Contains(source, "/// @tool") || !strings.Contains(source, "/// @shortdesc TODO(simple):") || !strings.Contains(source, "/// @usewhen") {
 					t.Fatalf("Rust tool source missing tool tags: %s", source)
 				}
+				assertToolSettingRecord(t, fsys, "summarize-order")
 			}
 		})
 	}
@@ -1767,4 +1769,20 @@ func appWithAction(hasLesson, hasToolLink bool) *agents.App {
 		app.TaskTypeToolLinks = []*agents.TaskTypeToolLink{{TaskTypeRef: agents.Reference{Key: "task_type_returns"}, Tool: agents.ToolRef{ActionKey: action.Key, Name: action.Name, OwnAction: true}}}
 	}
 	return app
+}
+
+// assertToolSettingRecord checks that a new tool's record reads its input
+// schema and its tool marking from the action's built description: without
+// them the platform never offers the action to an agent.
+func assertToolSettingRecord(t *testing.T, fsys *fsx.MockFileSystem, name string) {
+	t.Helper()
+	records := string(fsys.Files[filepath.Join(wiringRoot, "apps", wiringAppID, "records", "10_actions.scl")])
+	for _, line := range []string{
+		"  parameters_schema `$file('actions/" + name + "/action.json') |> $json() |> $jq('.schema')`\n",
+		"  metadata `$file('actions/" + name + "/action.json') |> $json() |> $jq('{ai: .ai} | with_entries(select(.value != null))')`\n",
+	} {
+		if !strings.Contains(records, line) {
+			t.Fatalf("tool record lacks %q:\n%s", line, records)
+		}
+	}
 }
