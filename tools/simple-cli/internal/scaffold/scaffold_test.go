@@ -957,6 +957,14 @@ func TestGeneratedActionsMatchAgentBuildToolCheck(t *testing.T) {
 				t.Fatalf("failed to write action metadata: %v", err)
 			}
 
+			records, err := os.ReadFile(filepath.Join(root, "apps", appID, "records", "10_actions.scl"))
+			if err != nil {
+				t.Fatalf("failed to read the action record: %v", err)
+			}
+			if carries := strings.Contains(string(records), "  metadata `$file('actions/"+actionName+"/action.json')") && strings.Contains(string(records), "  parameters_schema `$file('actions/"+actionName+"/action.json')"); carries != tt.tool {
+				t.Fatalf("action record carries the tool setting = %v, want %v:\n%s", carries, tt.tool, records)
+			}
+
 			problems, err := agents.CheckWithParser(fsx.OSFileSystem{}, root, appID, generatedActionCheckParser(actionName))
 			if err != nil {
 				t.Fatalf("agent build check failed: %v", err)
@@ -972,6 +980,11 @@ func TestGeneratedActionsMatchAgentBuildToolCheck(t *testing.T) {
 			if gotMarked != tt.wantMarked {
 				t.Fatalf("agent build check marked the action as a tool = %v, want %v; problems: %#v", gotMarked, tt.wantMarked, problems)
 			}
+			for _, problem := range problems {
+				if strings.Contains(problem.Rule, "sets no metadata or parameters_schema") {
+					t.Fatalf("the generated record does not carry the tool setting: %#v", problem)
+				}
+			}
 		})
 	}
 }
@@ -986,6 +999,15 @@ func generatedActionCheckParser(actionName string) agents.SCLParser {
 			fields = []map[string]any{
 				{"type": "kv", "key": "name", "value": actionName},
 				{"type": "kv", "key": "display_name", "value": "Greet User"},
+			}
+			record, err := os.ReadFile(filePath)
+			if err != nil {
+				return nil, err
+			}
+			for _, key := range []string{"parameters_schema", "metadata"} {
+				if strings.Contains(string(record), "\n  "+key+" `") {
+					fields = append(fields, map[string]any{"type": "kv", "key": key, "value": "$file('actions/" + actionName + "/action.json')"})
+				}
 			}
 		case "70_agent_knowledge.scl":
 			table, key = "knowledge", "persona_support"

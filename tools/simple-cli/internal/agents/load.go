@@ -321,7 +321,9 @@ func (a *App) buildModel(all []record) {
 			a.TaskTypes = append(a.TaskTypes, &TaskType{Key: item.key, File: item.file, Line: item.line, Name: str(item.fields["name"]), PluralName: str(item.fields["plural_name"]), Description: str(item.fields["description"]), PlaybookRef: refFor(item.fields["playbook_id"], a.lookups[item.file], a.ID, actionsByName), ShapePath: shape, StatesPath: states, WakeIntervalSeconds: int64(num(item.fields["wake_interval_seconds"]))})
 		case "logic":
 			name := str(item.fields["name"])
-			a.Actions = append(a.Actions, &Action{Key: item.key, File: item.file, Line: item.line, Name: name, DisplayName: first(str(item.fields["display_name"]), str(item.fields["label"]), name), Description: str(item.fields["description"])})
+			_, hasMetadata := item.fields["metadata"]
+			_, hasSchema := item.fields["parameters_schema"]
+			a.Actions = append(a.Actions, &Action{Key: item.key, File: item.file, Line: item.line, Name: name, DisplayName: first(str(item.fields["display_name"]), str(item.fields["label"]), name), Description: str(item.fields["description"]), CarriesToolSetting: hasMetadata && hasSchema})
 			if _, exists := actionsByName[name]; !exists {
 				actionsByName[name] = item.key
 			}

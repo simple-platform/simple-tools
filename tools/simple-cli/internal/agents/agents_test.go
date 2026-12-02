@@ -173,8 +173,14 @@ func parserFixture(t *testing.T) []byte {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return bytes.ReplaceAll(data, []byte("knowledge/returns-playbook.md"), []byte("knowledge/playbook-returns.md"))
+	data = bytes.ReplaceAll(data, []byte("knowledge/returns-playbook.md"), []byte("knowledge/playbook-returns.md"))
+	// The captured find_order record predates the tool setting that
+	// 'simple new tool' writes, so it is added here the way the template writes it.
+	return bytes.Replace(data, []byte(`{"type":"kv","value":"find-order","key":"name"`), []byte(fixtureToolSetting+`{"type":"kv","value":"find-order","key":"name"`), 1)
 }
+
+const fixtureToolSetting = `{"type":"kv","value":"$file('actions/find-order/action.json') |> $json() |> $jq('.schema')","key":"parameters_schema"},` +
+	`{"type":"kv","value":"$file('actions/find-order/action.json') |> $json() |> $jq('{ai: .ai} | with_entries(select(.value != null))')","key":"metadata"},`
 
 func fixtureSource(t *testing.T) []byte {
 	t.Helper()
@@ -237,7 +243,7 @@ func TestLoadFixtureAndPublicQueries(t *testing.T) {
 	if skill, ok := a.Skill("refund-policy"); !ok || skill.Title != "Refund policy" {
 		t.Fatalf("Skill(refund-policy) = %#v, %v", skill, ok)
 	}
-	if action, ok := a.Action("find-order"); !ok || action.DisplayName != "Find Order" {
+	if action, ok := a.Action("find-order"); !ok || action.DisplayName != "Find Order" || !action.CarriesToolSetting {
 		t.Fatalf("Action(find-order) = %#v, %v", action, ok)
 	}
 	if _, ok := a.Action("missing"); ok {
@@ -1056,7 +1062,7 @@ func TestLoadSkipsMalformedBlocksAndVisitsNestedSCL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(a.Actions) != 1 || a.Actions[0].Name != "sample-action" {
+	if len(a.Actions) != 1 || a.Actions[0].Name != "sample-action" || a.Actions[0].CarriesToolSetting {
 		t.Fatalf("nested action = %#v", a.Actions)
 	}
 	if _, _, ok := a.KeyTaken("sample_action"); !ok {
@@ -1182,6 +1188,13 @@ func TestCheckRuleCases(t *testing.T) {
 		{name: "own action json null", want: "has a built description that cannot be read", mutate: func(_ *App, f *memoryFS) { f.put("actions/find-order/action.json", []byte("null")) }},
 		{name: "own action json a list", want: "has a built description that cannot be read", mutate: func(_ *App, f *memoryFS) { f.put("actions/find-order/action.json", []byte("[]")) }},
 		{name: "own action tool setting not yes or no", want: "has a built description that cannot be read", mutate: func(_ *App, f *memoryFS) { f.put("actions/find-order/action.json", []byte(`{"ai":{"tool":"true"}}`)) }},
+		{name: "own tool record without its tool setting", want: "tool \"find-order\" is marked as a tool in its source, but this record sets no metadata or parameters_schema, so no agent is offered it: add these two lines to the record: parameters_schema `$file('actions/find-order/action.json') |> $json() |> $jq('.schema')` and metadata `$file('actions/find-order/action.json') |> $json() |> $jq('{ai: .ai} | with_entries(select(.value != null))')`", mutate: func(a *App, _ *memoryFS) {
+			for _, action := range a.Actions {
+				if action.Name == "find-order" {
+					action.CarriesToolSetting = false
+				}
+			}
+		}},
 		{name: "own action description without a tool setting", want: "is not marked as a tool in its action source", mutate: func(_ *App, f *memoryFS) {
 			f.put("actions/find-order/action.json", []byte(`{"description":"Finds an order."}`))
 		}},

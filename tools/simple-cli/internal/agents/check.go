@@ -145,6 +145,10 @@ func (a *App) check(fsys fsx.FileSystem) ([]Problem, error) {
 			if !ok || !hasBody(lesson) {
 				add(action.File, action.Line, fmt.Sprintf("tool %q has no lesson body: link a knowledge body to this tool as its lesson.", action.Name))
 			}
+			if !action.CarriesToolSetting {
+				path := "actions/" + action.Name + "/action.json"
+				add(action.File, action.Line, fmt.Sprintf("tool %q is marked as a tool in its source, but this record sets no metadata or parameters_schema, so no agent is offered it: add these two lines to the record: parameters_schema `$file('%s') |> $json() |> $jq('.schema')` and metadata `$file('%s') |> $json() |> $jq('{ai: .ai} | with_entries(select(.value != null))')`", action.Name, path, path))
+			}
 		}
 	}
 	return uniqueProblems(problems), nil
