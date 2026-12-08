@@ -1,29 +1,30 @@
 # Current Simple frontend contracts
 
-Verified against the local SDK/UI Kit and fixture sources on 2026-10-26. Package
+Verified against the local SDK/UI Kit and fixture sources on 2026-12-02. Package
 releases and host capabilities can differ; verify the installed version.
 
 ## Ownership and supported APIs
 
-| Capability        | Contract and boundary                                                                                                                                                                    |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Bootstrap         | `connect({ targetOrigin })` from `@simpleplatform/sdk/space`; one promise per iframe; exact trusted host origin from scaffold/referrer                                                   |
-| Context           | `simple.context.kind` is `standalone` or `record`; read application/table/record identity from context                                                                                   |
-| Primary record    | `await simple.records.current()` in record context; `snapshot()`, `update(values)`, `submit()`; check both returned `ok` and thrown errors; there is no public snapshot subscription API |
-| Related record    | `simple.records.open({ appId, tableName, recordId })`; independently authorized; opening does not change host context; no public close API                                               |
-| Forms             | `<RecordForm record={handle} />`; platform owns fields, relations, validation, documents, and behaviors                                                                                  |
-| Activity          | `<RecordActivity record={handle} />`; mount when relevant; platform owns reads and note/file workflows                                                                                   |
-| Host tabs         | `await simple.ui.tabs.set({ tabs, onChange })`; initialize from returned `selectedTabId`; `simple.ui.tabs.select(id)`; host owns URL/history; record context only                        |
-| Header actions    | `simple.ui.header.actions.set([{ id, label, icon, type, onClick }])`; local callbacks; record context only; async pending; explicitly submit record when saving                          |
-| Server Actions    | `simple.actions.run(name, input)`; own app only; independently negotiated; does not replace record session writes                                                                        |
-| Navigation        | `simple.navigation.open({ path, target: 'same-tab'                                                                                                                                       | 'new-tab' })`; verified host-relative `/om/<app>/<table>/<record>`path; no`window.parent` navigation |
-| Feedback          | `simple.ui.toast.show({ title, description, variant })`; variants `default` or `destructive`                                                                                             |
-| Collections       | `<ListView>`, `<DataGrid>`, `<Board>` from `@simpleplatform/ui-kit/react`; `client`, `source`, typed `preset`; host owns authorized reads, pagination, fields, filters, rendering        |
-| Collection open   | `onItemOpen(reference)` supplies `appId`, `tableName`, `recordId`; navigate or deliberately open an independent record session                                                           |
-| Collection filter | `RecordWhere` with canonical `_eq`, `_in`, `_and`/`_or` arrays and relationship fields; pair controlled `filter` with `onFilterChange`; initialize from preset                           |
-| Board move        | `onMoveRequest({ item, laneFieldName, from, to })`; enum lane; await managed record update and submit, reject failed saves so the platform rolls back                                    |
-| Status            | `<StatusBadge label="Ready for review" tone="info" />`; tones `neutral`, `info`, `success`, `warning`, `danger`                                                                          |
-| Theme             | SDK applies negotiated host snapshot to `--simple-*`; UI Kit CSS maps tokens to Tailwind/shadcn aliases; no public `simple.theme` API                                                    |
+| Capability         | Contract and boundary                                                                                                                                                                     |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Bootstrap          | `connect({ targetOrigin })` from `@simpleplatform/sdk/space`; one promise per iframe; exact trusted host origin from scaffold/referrer                                                    |
+| Context            | `simple.context.kind` is `standalone` or `record`; read application/table/record identity from context                                                                                    |
+| Primary record     | `await simple.records.current()` in record context; `snapshot()`, `update(values)`, `submit()`; check both returned `ok` and thrown errors; there is no public snapshot subscription API  |
+| Related record     | `simple.records.open({ appId, tableName, recordId })`; independently authorized; opening does not change host context; no public close API                                                |
+| Forms              | `<RecordForm record={handle} />`; platform owns fields, relations, validation, documents, and behaviors                                                                                   |
+| Activity           | `<RecordActivity record={handle} />`; mount when relevant; platform owns reads and note/file workflows                                                                                    |
+| Host tabs          | `await simple.ui.tabs.set({ tabs, onChange })`; initialize from returned `selectedTabId`; `simple.ui.tabs.select(id)`; host owns URL/history; record context only                         |
+| Header actions     | `simple.ui.header.actions.set([{ id, label, icon, type, onClick }])`; local callbacks; record context only; async pending; explicitly submit record when saving                           |
+| Server Actions     | `simple.actions.run(name, input)`; own app only; independently negotiated; does not replace record session writes                                                                         |
+| Navigation         | `simple.navigation.open({ path, target: 'same-tab'                                                                                                                                        | 'new-tab' })`; verified host-relative `/om/<app>/<table>/<record>`path; no`window.parent` navigation |
+| Feedback           | `simple.ui.toast.show({ title, description, variant })`; variants `default` or `destructive`                                                                                              |
+| Collections        | `<ListView>`, `<DataGrid>`, `<Board>` from `@simpleplatform/ui-kit/react`; `client`, `source`, typed `preset`; host owns authorized reads, pagination, fields, filters, rendering         |
+| Collection open    | Defaults to the host panel on desktop and same-tab record page on narrow screens; `onItemOpen(reference)` overrides with `appId`, `tableName`, `recordId`                                 |
+| Collection actions | New is shown by default when host UI is negotiated; set `showNewRecord={false}` to hide it. Set `showHeader={false}` to hide the toolbar and New action; DataGrid column headings remain. |
+| Collection filter  | `RecordWhere` with canonical `_eq`, `_in`, `_and`/`_or` arrays and relationship fields; pair controlled `filter` with `onFilterChange`; initialize from preset                            |
+| Board move         | `onMoveRequest({ item, laneFieldName, from, to })`; enum lane; await managed record update and submit, reject failed saves so the platform rolls back                                     |
+| Status             | `<StatusBadge label="Ready for review" tone="info" />`; tones `neutral`, `info`, `success`, `warning`, `danger`                                                                           |
+| Theme              | SDK applies negotiated host snapshot to `--simple-*`; UI Kit CSS maps tokens to Tailwind/shadcn aliases; no public `simple.theme` API                                                     |
 
 Query table metadata to resolve a physical `tableId` by application ID and table
 name. Never guess an ID from examples. Saved preset sets use envelope version 1,
@@ -31,8 +32,9 @@ filters use native `RecordWhere`, and tile layouts use version 1. Validate saved
 `validateViewPresetSet` / `validateRecordViewPreset`. Presets configure fields,
 sorting, filters, and enum lanes; they do not accept record arrays or arbitrary
 per-tile CSS. Current tile presentations are `standard`, `media`, `message`;
-older presentation names remain in some docs. Inbox and standalone condition
-editor components are platform-only. Inspect the public contracts rather than
+older presentation names remain in some docs. Inbox presets remain valid in saved
+platform Custom Views but have no Space renderer. Standalone condition editor
+components are platform-only. Inspect the public contracts rather than
 copying a private custom element, runtime, or renderer.
 
 ## Styling and shadcn

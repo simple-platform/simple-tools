@@ -42,18 +42,20 @@ brief already supplies the needed direction.
 Spaces exist within the customer's tenant branding theme. Do not invent arbitrary color palettes, hardcode brand hex values, or copy external mockup widgets (such as artificial keyboard shortcut badges). The skill drives **overall layout, structure, information hierarchy, and responsiveness**, while all visual styling is governed 100% by the tenant's Simple theme tokens (`var(--simple-color-*)`, `var(--simple-radius-*)`, `var(--simple-font-family-*)`).
 
 ### 1. The Record Space (2-column split workspace)
+
 Bound to a specific record route (`/om/:app/:table/:record`) for CRM, IT service ticketing, incident resolution, CMDB asset management, and change review.
+
 - **Platform boundaries & Preventing double headers:**
   The platform host owns breadcrumbs, record title, the primary Save/Submit actions (`simple.ui.header.actions.set`), and host line tabs (`simple.ui.tabs.set`).
-  - **Never render a double header:** Do NOT render a top-level page header (`<header>` with `h1` or large `h2`) or a duplicate row of tab buttons inside the Space iframe. The iframe content must immediately start with the 2-column workspace layout. Form- or card-level headings belong *inside* the respective cards (`text-base font-semibold` or `text-sm font-semibold`), never spanning the page as an artificial secondary header.
+  - **Never render a double header:** Do NOT render a top-level page header (`<header>` with `h1` or large `h2`) or a duplicate row of tab buttons inside the Space iframe. The iframe content must immediately start with the 2-column workspace layout. Form- or card-level headings belong _inside_ the respective cards (`text-base font-semibold` or `text-sm font-semibold`), never spanning the page as an artificial secondary header.
   - **Do not restrict width:** Do not clamp the outer space container with artificial max-width constraints (e.g. `max-w-4xl`, `max-w-6xl`, or `max-width: 1400px; margin: 0 auto;`). Use `width: 100%; max-width: 100%;` (`w-full max-w-none`) so the enterprise layout takes full advantage of widescreen displays.
 - **Left / Main stage (~67%–70% width, flexible):**
   - **Record briefing callout card:** High-contrast subtle surface (`var(--simple-color-surface)` with `var(--simple-color-border-subtle)`), icon tag (`✦ Record Briefing` using info status tokens), concise summary of the issue or record state, and revision badge.
   - **High-density KPI summary cards:** 3-card horizontal grid (e.g. Account health, open follow-ups, review target).
   - **Tabbed work sections (driven by host tabs):**
-    - *Overview:* Briefing, KPI chips, overview details, and related work action dock.
-    - *Record details:* Form implementation switcher, primary `<RecordForm record={record} />`, secondary comparison session, and document staging example.
-    - *Activity and files:* Full `<RecordActivity record={record} />` stream with note composer and field change audit timeline.
+    - _Overview:_ Briefing, KPI chips, overview details, and related work action dock.
+    - _Record details:_ Form implementation switcher, primary `<RecordForm record={record} />`, secondary comparison session, and document staging example.
+    - _Activity and files:_ Full `<RecordActivity record={record} />` stream with note composer and field change audit timeline.
 - **Right / Context inspector rail (~30%–33% width, sticky):**
   - Stays sticky in the viewport as the user works through the main stage tabs.
   - **Record properties card:** Status pill, Priority badge (`var(--simple-color-status-warning)`), Assignee avatar and name, Stage, and Last Revision.
@@ -62,7 +64,9 @@ Bound to a specific record route (`/om/:app/:table/:record`) for CRM, IT service
 - Reference HTML: See [`assets/record-space-workspace.html`](assets/record-space-workspace.html).
 
 ### 2. The Standalone Space (enterprise workspace hub & dashboard)
+
 For high-level business dashboards, multi-experience suites, system monitoring, and operational triage at `/space/:id`:
+
 - **Consolidated Multi-Workspace Hub:**
   - Instead of scattering dozens of disconnected spaces across the platform sidebar, consolidate related enterprise domains into a unified Standalone Space with a top switcher.
   - Pair a persistent **Line Tab Bar** with a companion **Dropdown Switcher** (`<select aria-label="Switch Workspace">`), ensuring effortless one-click navigation across desktop and narrow screens.
@@ -77,11 +81,11 @@ For high-level business dashboards, multi-experience suites, system monitoring, 
   - **Action dock & controls:** Action controls (`<select>` workspace switcher, `↻ Refresh` button) styled with standard platform control dimensions: `h-8` (32px height), `px-3 text-xs font-medium rounded-[var(--simple-radius-md)] border border-[var(--simple-color-border-default)]`.
   - **Tabs baseline border:** The line tab bar sits directly below the title row with a single continuous baseline border (`border-b border-[var(--simple-color-border-default)]`) that cleanly demarcates the header block from the page content.
 - **Five core enterprise domains:**
-  1. *IT Service Desk & Ticketing (Plain/Linear archetype):* Master-detail triage inbox with queue category sidebar, live ticket stream, SLA adherence badges, AI triage briefing card, timeline conversation stream, and properties inspector rail.
-  2. *CRM & Account Pipeline:* Pipeline ARR and win-rate hero metrics, deal stage tabs, rep filters, and high-density deals table with tabular values, health badges, and scheduled actions.
-  3. *CMDB Fleet & Infrastructure:* Multi-region telemetry banner, latency and alert counters, CI inventory table with type filters, and interactive dependency/telemetry inspector.
-  4. *Financial Operations & Treasury (Mercury archetype):* Liquidity balance hero with SVG sparkline area, quick money movement pills (`+ Move Money`, `⇄ Transfer`), accounts breakdown, and high-density transaction ledger.
-  5. *Deep Analytics & BI (PowerBI / GA4 archetype):* Enterprise business intelligence workspace featuring interactive slicers (timeframe pills, tier filters, live active user pulse), 4-metric executive KPI ribbon, multi-series trajectory comparison area charts (Current Period vs. Benchmark) with metric mode toggles, 5-stage conversion funnel drop-off visualization, regional distribution telemetry, and a borderless acquisition channel attribution table.
+  1. _IT Service Desk & Ticketing (Plain/Linear archetype):_ Master-detail triage inbox with queue category sidebar, live ticket stream, SLA adherence badges, AI triage briefing card, timeline conversation stream, and properties inspector rail.
+  2. _CRM & Account Pipeline:_ Pipeline ARR and win-rate hero metrics, deal stage tabs, rep filters, and high-density deals table with tabular values, health badges, and scheduled actions.
+  3. _CMDB Fleet & Infrastructure:_ Multi-region telemetry banner, latency and alert counters, CI inventory table with type filters, and interactive dependency/telemetry inspector.
+  4. _Financial Operations & Treasury (Mercury archetype):_ Liquidity balance hero with SVG sparkline area, quick money movement pills (`+ Move Money`, `⇄ Transfer`), accounts breakdown, and high-density transaction ledger.
+  5. _Deep Analytics & BI (PowerBI / GA4 archetype):_ Enterprise business intelligence workspace featuring interactive slicers (timeframe pills, tier filters, live active user pulse), 4-metric executive KPI ribbon, multi-series trajectory comparison area charts (Current Period vs. Benchmark) with metric mode toggles, 5-stage conversion funnel drop-off visualization, regional distribution telemetry, and a borderless acquisition channel attribution table.
 - Reference HTML: See [`assets/enterprise-workspace-hub.html`](assets/enterprise-workspace-hub.html) and [`assets/standalone-dashboard.html`](assets/standalone-dashboard.html).
 
 ## Micro-layout & craftsmanship standards
@@ -179,13 +183,14 @@ md control radii and lg panel radii from tokens; badges can be pills. Shadows
 belong mainly to floating layers. Keep one clear radius and elevation hierarchy.
 
 **Keep section tabs consistent with platform contracts.** Match the platform's line tab specification (`RecordSpaceTabList`) exactly:
+
 - **Tablist container:** `role="tablist"` with `display: flex; width: 100%; border-bottom: 1px solid var(--simple-color-border-default); background: transparent; padding: 0 1rem; gap: 0.125rem; md:gap-2;`.
 - **Tab trigger:** `role="tab"`, `h-[var(--simple-control-height-md)]` (40px / 2.5rem), `px-2.5 pt-1.5 pb-0.5` (top 6px, left/right 10px, bottom 2px), `gap-1.5` (6px), `text-sm font-medium` (14px, 500).
 - **Inactive state:** `border-b-2 border-transparent text-[var(--simple-color-text-secondary)] bg-transparent hover:text-[var(--simple-color-text-primary)]`.
 - **Active state:** `border-b-2 border-[var(--simple-color-action-primary)] text-[var(--simple-color-text-primary)] bg-transparent`. Selected text is primary text color (`var(--simple-color-text-primary)`), NOT blue; the underline highlight is `2px solid var(--simple-color-action-primary)` brand blue; and the size of the blue highlight is tightly bounded by the 10px horizontal padding (`px-2.5`).
 - **Badge:** `rounded-full bg-[var(--simple-color-surface-sunken)] px-1 py-0.5 text-[10px] leading-none text-[var(--simple-color-text-secondary)] tabular-nums`.
 - **Icon:** Lucide icon with `size-3.5` (14px).
-Reserve filled segmented controls for mode switches such as Table/Cards. Record Spaces declare [host tabs](https://simple.dev/docs/features/spaces/#add-tabs-to-a-record-space) on the platform shell; standalone sections use `.space-tabs` from [`assets/space-tabs.css`](assets/space-tabs.css). Keep draft forms mounted across section changes. Actual route navigation uses links.
+  Reserve filled segmented controls for mode switches such as Table/Cards. Record Spaces declare [host tabs](https://simple.dev/docs/features/spaces/#add-tabs-to-a-record-space) on the platform shell; standalone sections use `.space-tabs` from [`assets/space-tabs.css`](assets/space-tabs.css). Keep draft forms mounted across section changes. Actual route navigation uses links.
 
 **Make color informative.** Import Tailwind and `@simpleplatform/ui-kit/theme.css`
 once. Use semantic `--simple-*` tokens or their utility aliases for surfaces,
@@ -217,7 +222,9 @@ and identical KPI cards are poor substitutes for a considered composition.
   or surface. Keep the component's themed header, row dividers, and lane boundaries.
   Check installed exports and negotiated capabilities; never invent UI Kit imports
   or copy its private runtime. [Platform contracts](references/platform.md) lists
-  the supported APIs and recovery boundaries.
+  the supported APIs and recovery boundaries. Every view supports `showNewRecord`
+  and `showHeader`; New requires negotiated host UI. Space headers, pagination, and wide List grids align to the
+  component edges. Inbox is a platform-only view.
 - Use host tabs, header actions, icons, and SDK navigation where supported. The
   host owns the Record Space heading, tabs, route, permissions, and record session.
   Standalone Spaces use local task controls without duplicating the host shell.
@@ -275,8 +282,11 @@ Every Space and Record Space must be responsive and intentionally designed to wo
 3. **Horizontal scroll containers for data tables:**
    - Always wrap DataGrids and tables in an explicit horizontal scroll container:
      ```html
-     <div className="overflow-x-auto [scrollbar-width:none] -webkit-overflow-scrolling-touch rounded-[var(--simple-radius-md)] border border-[var(--simple-color-border-subtle)]">
-       <table className="w-full min-w-[540px] text-left text-xs">
+     <div
+       className="overflow-x-auto [scrollbar-width:none] -webkit-overflow-scrolling-touch rounded-[var(--simple-radius-md)] border border-[var(--simple-color-border-subtle)]"
+     >
+       <table className="w-full min-w-[540px] text-left text-xs"></table>
+     </div>
      ```
    - Enforce a minimum width (`min-w-[540px]` or `min-w-[640px]`) so columns preserve readable proportions while enabling smooth horizontal swiping on touch devices.
 

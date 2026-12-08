@@ -66,7 +66,9 @@ function resolveHostOrigin(): string {
 }
 
 const spaceConnection = Promise.resolve().then(() =>
-  connect({ targetOrigin: resolveHostOrigin() }),
+  connect({
+    targetOrigin: resolveHostOrigin()
+  }),
 )
 
 spaceConnection.catch(() => {
@@ -111,7 +113,7 @@ needed fields, and bound lists. For example, after verifying a `customer` table:
 
 ```typescript
 const { customers } = await simple.data.query<{
-  customers: Array<{ id: string; name: string }>
+  customers: Array<{ id: string, name: string }>
 }>(`query Customers {
   customers: com_acme_crm__customers(limit: 25, order_by: { id: asc }) { id name }
 }`)
@@ -145,7 +147,9 @@ async function createTask(title: string) {
 When exported by the installed release and supported by the host, Spaces can render managed record views using supported components from `@simpleplatform/ui-kit/react`. These components integrate natively with host styles, themes, authorization, and data transport.
 
 Managed views accept an authorized database table source. Records are fetched and paged by the platform through the host bridge. Do not pass row arrays, query documents, or access grants.
-Spaces support List, DataGrid, and Board. Inbox presets are rendered only on platform collection pages.
+Spaces support List, DataGrid, and Board. Inbox presets remain valid for platform Custom Views but cannot be rendered in a Space. Space record clicks open the host panel on desktop and the standard record page on narrow screens; an explicit `onItemOpen` callback overrides that default.
+
+When the host UI protocol is negotiated, all three views show the host-owned **New** action by default. Set `showNewRecord={false}` to hide it. Set `showHeader={false}` to remove the view toolbar/header; DataGrid column headings stay visible. Space headers, pagination, and wide List grids align to the component edges.
 
 Inspect installed SDK/UI Kit exports and negotiated host capabilities; older published UI Kits expose only RecordForm/RecordActivity/StatusBadge. Keep both packages at compatible releases and use public compatibility documentation rather than a forecast version number. Standalone ConditionBuilder/ConditionSummary remain private. Store multiple presets in `custom_view.customization.views`; select one supported preset for each Space component. Tile presentations are `standard`, `media`, and `message`; `subtitleFieldNames` accepts an ordered array. See the [Custom Views guide](https://simple.dev/docs/features/custom-views/#configure-table-view-presets) and [UI Kit API](https://github.com/simple-platform/simple-sdks/blob/main/sdks/space-ui/README.md#managed-database-backed-views).
 
@@ -154,8 +158,7 @@ Inspect installed SDK/UI Kit exports and negotiated host capabilities; older pub
 Use a table source (`kind: 'table'`) when displaying authorized records directly from a Simple Platform database table (such as `dev.simple.system` / `application` or your application's custom tables):
 
 ```tsx
-import type { TableRecordSource } from '@simpleplatform/ui-kit/contracts'
-import type { ListPreset } from '@simpleplatform/ui-kit/contracts'
+import type { ListPreset, TableRecordSource } from '@simpleplatform/ui-kit/contracts'
 import { ListView } from '@simpleplatform/ui-kit/react'
 
 const source: TableRecordSource = {
@@ -165,7 +168,6 @@ const source: TableRecordSource = {
 }
 
 const preset: ListPreset = {
-  orderBy: [{ direction: 'asc', fieldName: 'display_name' }],
   config: {
     tile: {
       detailFieldNames: ['version'],
@@ -176,20 +178,28 @@ const preset: ListPreset = {
   },
   id: 'applications-list',
   kind: 'list',
+  orderBy: [
+    { direction: 'asc', fieldName: 'display_name' }
+  ],
   title: 'Applications',
 }
 
-// In your component:
-<ListView
-  client={simple}
-  preset={preset}
-  source={source}
-  onItemOpen={openRecord}
-/>
+// In your component (omit onItemOpen to use the host panel/page default, or override it):
+export function ApplicationsList() {
+  return (
+    <ListView
+      client={simple}
+      preset={preset}
+      source={source}
+    />
+  )
+}
 ```
 
-Implement `openRecord` with public `simple.navigation.open()` or a deliberate
-independent record session, handling failure visibly.
+By default (when host UI is negotiated), clicking an item opens the record in the
+host drawer panel on desktop and the standard record page on narrow screens. Pass
+`onItemOpen` only when replacing that default (for example via
+`simple.navigation.open()` or an independent record session), handling failure visibly.
 
 Key characteristics:
 
@@ -241,6 +251,42 @@ if (simple.context.kind === 'record') {
 Do not use `simple.data.mutate()` to change the current record form. `record.update()` and `record.submit()` preserve Record Behaviors, validation, document handling, permissions, and the managed record session. A Record Space supplies its own Save callback through the host header actions; check the submit result. In a standalone Space, `simple.records.current()` throws a structured unavailable error when called; `simple.data` remains available.
 
 An app Action does not update the managed route record; use its record handle for that workflow.
+
+### Host UI Dialogs and Panels (`simple.ui`)
+
+When the host UI capability is negotiated, Spaces can open standard platform creation dialogs and drawer panels without leaving the current Space:
+
+- **Create Record Dialog (`simple.ui.createRecord.open`)**:
+  Opens the standard platform record creation modal for an application and table:
+
+  ```ts
+  const created = await simple.ui.createRecord.open({
+    appId: 'dev.simple.ui_fixtures',
+    defaults: { name: 'New Record', workflow_stage: 'Draft' },
+    tableName: 'ui_fixture_record',
+  })
+  // `created` is { appId, tableName, recordId } or `null` if cancelled by the user
+  ```
+
+- **Drawer Panels (`simple.ui.panel.open` & `simple.ui.panel.close`)**:
+  Opens a host-managed slide-out drawer panel displaying either a record (`kind: 'record'`) or an app-owned Space (`kind: 'space'`). Like modal dialogs, `panel.open()` returns a Promise that settles when the panel closes, resolving with `{ closed: true, id: string }`:
+
+  ```ts
+  // Opens a record in the host panel and awaits until dismissed or closed
+  const result = await simple.ui.panel.open({
+    appId: 'dev.simple.ui_fixtures',
+    kind: 'record',
+    recordId: 'UIF000001',
+    tableName: 'ui_fixture_record',
+  })
+  // `result` is { closed: true, id: string }
+  ```
+
+  Users can dismiss the drawer panel by clicking the dark backdrop overlay or pressing Escape. A Space can also close it programmatically:
+
+  ```ts
+  await simple.ui.panel.close()
+  ```
 
 ### Accessing External APIs
 

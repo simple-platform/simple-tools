@@ -31,11 +31,11 @@ set dev_simple_system.custom_view, order_record_view {
 
 ### View Types
 
-| Type | Description |
-|------|-------------|
-| `record` | Single record view |
-| `list` | Collection presets: Table, List, Board, and Inbox |
-| `dashboard` | Dashboard view |
+| Type        | Description                                       |
+| ----------- | ------------------------------------------------- |
+| `record`    | Single record view                                |
+| `list`      | Collection presets: Table, List, Board, and Inbox |
+| `dashboard` | Dashboard view                                    |
 
 For an active `list` Custom View, put a version 1 preset set in
 `customization.views`. Preset filters require native `RecordWhere`; shorthand and
@@ -43,7 +43,8 @@ predicate-tree filters are rejected without conversion. Tile layouts also use
 version 1. Presets configure database-backed ordering, columns, and tiles; they
 do not supply rows. Platform collection routes support
 all four kinds. Spaces support List, DataGrid, and Board through the UI Kit;
-Inbox is platform-only. Board lanes require an enum field. See
+Inbox remains platform-only. Inbox full-record detail stays in the Inbox
+right-hand pane. Board lanes require an enum field. See
 `.agent/skills/create-view/SKILL.md` and the
 [Custom Views guide](https://simple.dev/docs/features/custom-views/#configure-table-view-presets) for JSON examples.
 Tile layouts choose field bindings and one of `standard`, `media`, or `message`;
@@ -148,14 +149,14 @@ set dev_simple_system.view_action, generate_invoice_btn {
 
 ### View Action Properties
 
-| Property | Description |
-|----------|-------------|
-| `icon` | Icon name (e.g., `file-text`, `download`, `send`) |
-| `name` | Internal identifier (kebab-case) |
-| `label` | Button text |
-| `type` | `primary`, `outline`, `danger` |
-| `custom_view_id` | Target view |
-| `trigger_id` | Trigger to invoke |
+| Property         | Description                                       |
+| ---------------- | ------------------------------------------------- |
+| `icon`           | Icon name (e.g., `file-text`, `download`, `send`) |
+| `name`           | Internal identifier (kebab-case)                  |
+| `label`          | Button text                                       |
+| `type`           | `primary`, `outline`, `danger`                    |
+| `custom_view_id` | Target view                                       |
+| `trigger_id`     | Trigger to invoke                                 |
 
 ---
 
