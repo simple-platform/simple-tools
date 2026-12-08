@@ -24,7 +24,19 @@
 
 ## Installation
 
-### Install a Release (Recommended)
+### Install with npm
+
+```bash
+npm install -g @simpleplatform/cli
+```
+
+This puts `simple` on your `PATH`, where npm keeps the commands it installs. It needs Node.js 18 or later.
+
+The package is small and holds no program. It downloads the program for your machine from the [release](https://github.com/simple-platform/simple-tools/releases) of the same version, checks it against the SHA-256 the package was published with, and keeps it inside the package's own folder. That happens while the package installs. Where install scripts are turned off, it happens the first time you run `simple` instead: pnpm asks before it runs them, and npm can be set to skip them.
+
+The CLI is released for macOS on Apple silicon and for Windows on x64. On any other machine the package installs, and `simple` says that it is not released for that machine.
+
+### Install a Release
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/simple-platform/simple-tools/main/tools/simple-cli/install | bash
@@ -84,6 +96,12 @@ simple version update
 ```
 
 The CLI also looks for a newer release by itself, at most once a day, and tells you when there is one. It only does so for a person at a terminal: it says nothing in a script, in CI, or with `--json`.
+
+**A copy installed with npm** updates the same way. `simple version update` replaces the program inside the package's folder, and `simple` runs the new one from then on. npm goes on listing the version it installed, because npm did not make the change. To update through npm instead, install the package again:
+
+```bash
+npm install -g @simpleplatform/cli@latest
+```
 
 ### Install from Source
 
@@ -818,6 +836,7 @@ tools/simple-cli/
 │   ├── scaffold/       # Logic for file generation
 │   ├── fsx/            # Filesystem interfaces (for testing)
 │   └── scaffold/templates/ # Embedded templates
+├── npm/                # The npm package: a launcher that downloads the released program
 ```
 
 ### Architecture Constraints
@@ -838,6 +857,9 @@ tools/simple-cli/
 ```bash
 # Run tests
 go test -cover ./...
+
+# Run the npm package's tests
+node --test npm/program.test.js
 
 # Lint
 golangci-lint run ./...
