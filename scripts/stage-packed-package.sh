@@ -23,7 +23,18 @@ if [ "$#" -ne 1 ]; then
   exit 2
 fi
 
-file=$1
+# NPM READS A RELATIVE PATH LIKE npm-package/file.tgz AS A GITHUB REPOSITORY.
+# A path with one slash and nothing like / or ./ in front looks to npm like an
+# owner/repository name, so it goes looking for a git repository instead of a
+# file. An absolute path is always read as a file, so the argument is made
+# absolute here, whatever form the caller passed it in.
+#
+# The folder is worked out on a line of its own, so that the script stops
+# there when the folder does not exist. Joined with the next line, bash would
+# only look at whether the file's name could be read, and carry on with a
+# path in the wrong place.
+folder=$(cd "$(dirname -- "$1")" && pwd)
+file="${folder}/$(basename -- "$1")"
 npm_version=11.21.0
 
 manifest=$(tar -xzOf "$file" package/package.json)

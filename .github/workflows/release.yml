@@ -325,6 +325,26 @@ jobs:
             echo "| SCL Parser CLI | ${SCL_PARSER_CLI} |"
           } >> "$GITHUB_STEP_SUMMARY"
 
+  # THE RELEASE SCRIPTS' TESTS RUN ON EVERY PULL REQUEST AND EVERY PUSH. A
+  # change to a script in scripts/ changes no tool's files, so no tool's own
+  # jobs run for it, and the jobs that publish never run on a pull request.
+  # This job is where a script's test runs before the change is merged. Only
+  # the script that parks a package on npm has a test so far. The Simple
+  # CLI's release waits for this job too (`simple-cli-publish` says why).
+  release-scripts-test:
+    name: Test the Release Scripts
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Test the script that parks a package on npm
+        run: scripts/stage-packed-package.test.sh
+
   # ---------------------------------------------------------------------------
   # Simple CLI
   # ---------------------------------------------------------------------------
@@ -672,7 +692,12 @@ jobs:
 
   simple-cli-publish:
     name: Publish Simple CLI
-    needs: [version, simple-cli-build, simple-cli-verify]
+    # THE RELEASE WAITS FOR THE TEST OF THE RELEASE SCRIPTS. The upload to npm
+    # runs after this job, with a script from scripts/. If that script is
+    # broken, the release on GitHub must not be made first, or it is left
+    # half made: on GitHub and not on npm. So the Simple CLI is not published
+    # while that test fails.
+    needs: [version, release-scripts-test, simple-cli-build, simple-cli-verify]
     if: needs.version.outputs.simple-cli-changed == 'true' && github.ref == 'refs/heads/main' && !github.event.pull_request
     runs-on: ubuntu-24.04
     # THE APPROVAL LIVES ON THE ENVIRONMENT. Each `publish` job in this file
