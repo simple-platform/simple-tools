@@ -267,6 +267,9 @@ func TestSpaceTemplatesUseUnifiedSDK(t *testing.T) {
 			t.Errorf("build-spaces skill template must not demonstrate unsupported Space API %s", component)
 		}
 	}
+	if !strings.Contains(string(skill), "Inbox presets remain valid for platform Custom Views") {
+		t.Error("build-spaces skill template must keep Inbox's platform-only boundary clear")
+	}
 
 	appTest, err := TemplatesFS.ReadFile("templates/space/tests/App.test.tsx")
 	if err != nil {
@@ -289,10 +292,10 @@ func TestSpaceTemplatesUseManagedRecordViews(t *testing.T) {
 	if !strings.Contains(pkgContent, `"@simpleplatform/ui-kit"`) {
 		t.Error("space package template must depend on @simpleplatform/ui-kit")
 	}
-	if !strings.Contains(pkgContent, `"@simpleplatform/sdk": "^4.1.0"`) {
-		t.Error("space package template must depend on @simpleplatform/sdk ^4.1.0 for the managed UI bridge")
+	if !strings.Contains(pkgContent, `"@simpleplatform/sdk": "^4.4.0 || ^5.0.0"`) {
+		t.Error("space package template must depend on @simpleplatform/sdk with negotiated host UI support")
 	}
-	if !strings.Contains(pkgContent, `"@simpleplatform/ui-kit": "^0.4.0"`) {
+	if !strings.Contains(pkgContent, `"@simpleplatform/ui-kit": "^0.5.0"`) {
 		t.Error("space package template must depend on the UI Kit release that provides the current managed tile contract")
 	}
 
