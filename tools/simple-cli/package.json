@@ -1,13 +1,42 @@
 {
-  "name": "@simple/cli",
+  "name": "@simpleplatform/cli",
   "version": "0.0.0",
-  "private": true,
+  "description": "The official command-line tool for Simple Platform: create, build, test and deploy Simple apps from the terminal.",
+  "license": "Apache-2.0",
+  "homepage": "https://simple.dev",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/simple-platform/simple-tools.git",
+    "directory": "tools/simple-cli"
+  },
+  "bugs": {
+    "url": "https://github.com/simple-platform/simple-tools/issues"
+  },
+  "keywords": [
+    "simple",
+    "simple platform",
+    "simple cli",
+    "cli"
+  ],
+  "bin": {
+    "simple": "./npm/simple.js"
+  },
+  "files": [
+    "npm/postinstall.js",
+    "npm/program.js",
+    "npm/simple.js",
+    "simple-cli-checksums.txt"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "lint": "golangci-lint run ./...",
-    "test": "go test -cover ./...",
+    "test": "go test -cover ./... && node --test npm/program.test.js",
     "build": "go build -ldflags=\"-s -w -X simple-cli/internal/cli.Version=$npm_package_version\" -o bin/simple ./cmd/simple",
     "tidy": "go mod tidy",
-    "deps": "go mod download"
+    "deps": "go mod download",
+    "postinstall": "node npm/postinstall.js"
   },
   "devDependencies": {
     "@antfu/eslint-config": "10.0.0",
