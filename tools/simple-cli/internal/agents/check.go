@@ -30,6 +30,9 @@ func (a *App) check(fsys fsx.FileSystem) ([]Problem, error) {
 	if err := a.checkMarkers(fsys, add); err != nil {
 		return nil, err
 	}
+	if err := a.checkRecordNames(fsys, add); err != nil {
+		return nil, err
+	}
 	if !a.hasAgentCheckRecords() {
 		return uniqueProblems(problems), nil
 	}
