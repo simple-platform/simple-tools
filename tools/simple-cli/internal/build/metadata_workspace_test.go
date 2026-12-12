@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"simple-cli/internal/fsx"
 )
 
 // THE GENERATOR'S PACKAGES ARE INSTALLED ONCE, NOT ONCE PER RUN.
@@ -371,5 +373,48 @@ func TestWorkspaceRootStopsAtTheSimpleWorkspace(t *testing.T) {
 			t.Chdir(action)
 			requireWorkspaceRoot(t, action, "the action itself, not the manifest above the workspace")
 		})
+	}
+}
+
+// TestDescribingARustActionInstallsNothing keeps the metadata step from
+// installing its TypeScript tools for an action in another language. The
+// install writes them into the project's package.json, and only a TypeScript
+// action's metadata is read with them.
+func TestDescribingARustActionInstallsNothing(t *testing.T) {
+	if err := checkNodeJS(); err != nil {
+		t.Skipf("Node.js is not available: %v", err)
+	}
+	ResetMetadataInstallState()
+	t.Cleanup(ResetMetadataInstallState)
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "simple.scl"), "tenant acme\n")
+	t.Chdir(root)
+	// Where the packages already resolve, no install would be asked for even
+	// for TypeScript, and the count below could not tell the two apart.
+	if generatorPackagesResolvable(root) {
+		t.Skip("the generator's packages resolve from above the temporary directory")
+	}
+
+	installs := 0
+	originalInstall := runMetadataInstall
+	runMetadataInstall = func(string, []string) ([]byte, error) {
+		installs++
+		return nil, nil
+	}
+	t.Cleanup(func() { runMetadataInstall = originalInstall })
+
+	// The toolchain check comes after the point where a TypeScript action
+	// installs, so stopping there ends the run without starting the generator.
+	stop := errors.New("stop before the generator")
+	originalCargo := EnsureCargoFunc
+	EnsureCargoFunc = func() (string, error) { return "", stop }
+	t.Cleanup(func() { EnsureCargoFunc = originalCargo })
+
+	actionDir := filepath.Join(root, "apps", "com.acme.demo", "actions", "dispatch")
+	if _, err := describeActionFromSource(fsx.OSFileSystem{}, actionDir, LanguageRust); !errors.Is(err, stop) {
+		t.Fatalf("describe a Rust action: got %v, want it to stop at the toolchain check", err)
+	}
+	if installs != 0 {
+		t.Errorf("describing a Rust action ran the metadata install %d time(s), want none", installs)
 	}
 }
