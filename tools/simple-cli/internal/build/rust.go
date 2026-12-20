@@ -164,6 +164,10 @@ func (m *BuildManager) buildRustAction(ctx context.Context, actionDir, actionNam
 	// would have each overwrite the other's module, and cargo would in any case
 	// block on its own package lock. Each module is therefore copied out of
 	// target/ before the next build starts.
+	// Cargo writes a dep-info file beside each module it builds, naming every
+	// source file compiled into it; the source dump reads it. Both builds
+	// write it to the same path too, so each is read before the next build.
+	var depInfo [][]byte
 	if needsSync {
 		report("Compiling (Sync)...")
 		var module string
@@ -178,6 +182,7 @@ func (m *BuildManager) buildRustAction(ctx context.Context, actionDir, actionNam
 		// No wasm-opt for the server artifact: the release profile an action
 		// declares already optimises for size and strips the symbols, and there
 		// is no asyncify transform to apply.
+		depInfo = append(depInfo, readDepInfo(module))
 		if err := copyFile(module, filepath.Join(buildDir, "release.wasm")); err != nil {
 			return fail(fmt.Errorf("sync compile: failed to copy the built module into build/: %w", err))
 		}
@@ -195,6 +200,7 @@ func (m *BuildManager) buildRustAction(ctx context.Context, actionDir, actionNam
 			return fail(fmt.Errorf("async compile: %w", err))
 		}
 
+		depInfo = append(depInfo, readDepInfo(module))
 		asyncOriginal := filepath.Join(buildDir, "release.ori.async.wasm")
 		if err := copyFile(module, asyncOriginal); err != nil {
 			return fail(fmt.Errorf("async compile: failed to copy the built module into build/: %w", err))
@@ -215,7 +221,14 @@ func (m *BuildManager) buildRustAction(ctx context.Context, actionDir, actionNam
 	}
 
 	report("Done")
-	return ActionBuildResult{ActionName: actionName, Error: nil}
+	return ActionBuildResult{ActionName: actionName, rustDepInfo: depInfo}
+}
+
+// readDepInfo reads the dep-info file cargo writes beside a module: the same
+// name, ending in .d. Without one, the source dump falls back on its own.
+func readDepInfo(module string) []byte {
+	data, _ := os.ReadFile(strings.TrimSuffix(module, filepath.Ext(module)) + ".d")
+	return data
 }
 
 // CargoBuildWasm builds the crate in actionDir for RustWasmTarget and answers

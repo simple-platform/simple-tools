@@ -195,6 +195,10 @@ type ActionBuildResult struct {
 	// limit the action's description leaves out. Empty when it wrote nothing.
 	// Notes never make a build fail.
 	Notes string
+
+	// rustDepInfo holds the dep-info files cargo wrote for a Rust action, one
+	// per build: the list of every source file it compiled.
+	rustDepInfo [][]byte
 }
 
 func (m *BuildManager) BuildActions(ctx context.Context, actionDirs []string, onProgress ProgressReporter) []ActionBuildResult {
@@ -291,6 +295,13 @@ func (m *BuildManager) BuildAction(ctx context.Context, actionDir string, onProg
 		return ActionBuildResult{
 			ActionName: actionName,
 			Error:      fmt.Errorf("this action is written in %s, and this build has no path for that language", lang),
+		}
+	}
+
+	if result.Error == nil {
+		if err := writeSourceDump(ctx, lang, actionDir, result.rustDepInfo); err != nil {
+			report("Failed")
+			result.Error = err
 		}
 	}
 

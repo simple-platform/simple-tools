@@ -255,6 +255,7 @@ func TestFileCollector_CollectFiles_IncludesActionMetadata(t *testing.T) {
 	_ = os.MkdirAll(filepath.Join(action, "src"), 0755)
 	_ = os.WriteFile(filepath.Join(action, "action.json"), []byte(`{"description":"d","schema":{}}`), 0644)
 	_ = os.WriteFile(filepath.Join(action, "build", "release.wasm"), []byte("wasm"), 0644)
+	_ = os.WriteFile(filepath.Join(action, "build", "source.json"), []byte("{}"), 0644)
 	_ = os.WriteFile(filepath.Join(action, "src", "index.ts"), []byte("source"), 0644)
 
 	collector := NewFileCollector()
@@ -271,6 +272,10 @@ func TestFileCollector_CollectFiles_IncludesActionMetadata(t *testing.T) {
 
 	if _, ok := files[filepath.Join("actions", "read-site-readiness", "build", "release.wasm")]; !ok {
 		t.Errorf("CollectFiles() missing release.wasm")
+	}
+
+	if _, ok := files[filepath.Join("actions", "read-site-readiness", "build", "source.json")]; !ok {
+		t.Errorf("CollectFiles() left out the action's source dump")
 	}
 
 	if _, ok := files[filepath.Join("actions", "read-site-readiness", "src", "index.ts")]; ok {

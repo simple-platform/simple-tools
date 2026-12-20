@@ -2,6 +2,7 @@ package build
 
 import (
 	"context"
+	"contextualizer/sourcedump"
 	"encoding/json"
 	"errors"
 	"os"
@@ -304,6 +305,65 @@ func TestBuildAction_Rust(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A RUST ACTION'S SOURCE IS WHAT CARGO SAYS IT COMPILED: the dep-info file
+// cargo writes beside the module lists every file, local modules included.
+// The sync and async builds write that file to the same path, so a file only
+// the sync build compiles is lost unless each is read right after its build.
+func TestBuildAction_Rust_WritesTheSourceDumpFromCargo(t *testing.T) {
+	withRustBuildHarness(t, nil)
+	ParseExecutionEnvironmentFunc = func(parser, dir string) (string, error) { return "both", nil }
+
+	actionDir := rustAction(t, t.TempDir())
+	for name, content := range map[string]string{"server.rs": "pub fn s() {}\n", "browser.rs": "pub fn b() {}\n"} {
+		if err := os.WriteFile(filepath.Join(actionDir, "src", name), []byte(content), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	harnessBuild := CargoBuildWasmFunc
+	CargoBuildWasmFunc = func(cargoPath, dir string, features []string) (string, error) {
+		module, err := harnessBuild(cargoPath, dir, features)
+		if err != nil {
+			return "", err
+		}
+		only := "server.rs"
+		if len(features) > 0 {
+			only = "browser.rs"
+		}
+		rule := module + ": " + filepath.Join(dir, "src", "main.rs") + " " + filepath.Join(dir, "src", only) + "\n"
+		return module, os.WriteFile(strings.TrimSuffix(module, ".wasm")+".d", []byte(rule), 0644)
+	}
+
+	m := NewBuildManager(DefaultBuildOptions())
+	m.tools.WasmOpt = "wasm-opt"
+	if result := m.BuildAction(context.Background(), actionDir, nil); result.Error != nil {
+		t.Fatalf("BuildAction() error = %v", result.Error)
+	}
+
+	dump := readSourceDump(t, actionDir)
+	if dump.Entry != "src/main.rs" || len(dump.Files) != 3 ||
+		dump.Files["src/server.rs"] != "pub fn s() {}\n" || dump.Files["src/browser.rs"] != "pub fn b() {}\n" {
+		t.Fatalf("source.json = %+v", dump)
+	}
+	if len(dump.Incomplete) != 0 {
+		t.Fatalf("incomplete = %v", dump.Incomplete)
+	}
+}
+
+// readSourceDump reads the source.json a build wrote beside the action's
+// modules.
+func readSourceDump(t *testing.T, actionDir string) sourcedump.Dump {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(actionDir, "build", "source.json"))
+	if err != nil {
+		t.Fatalf("the build wrote no source.json: %v", err)
+	}
+	var d sourcedump.Dump
+	if err := json.Unmarshal(data, &d); err != nil {
+		t.Fatal(err)
+	}
+	return d
 }
 
 // TestBuildAction_Rust_ServerArtifactSurvivesTheBrowserBuild pins the ordering

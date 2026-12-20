@@ -177,6 +177,12 @@ func (c *FileCollector) collectPaths(appPath string) ([]string, error) {
 			if _, err := c.FS.Stat(filepath.Join(appPath, asyncWasmPath)); err == nil {
 				paths = append(paths, asyncWasmPath)
 			}
+			// source.json: the action's source, which the platform keeps
+			// privately for its own use and never shows to app users.
+			sourcePath := filepath.Join("actions", entry.Name(), "build", "source.json")
+			if _, err := c.FS.Stat(filepath.Join(appPath, sourcePath)); err == nil {
+				paths = append(paths, sourcePath)
+			}
 			// action.json
 			metadataPath := filepath.Join("actions", entry.Name(), "action.json")
 			if _, err := c.FS.Stat(filepath.Join(appPath, metadataPath)); err == nil {
