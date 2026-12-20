@@ -267,7 +267,14 @@ func (r *resolver) place(candidate string) (string, string) {
 	}
 
 	parts := strings.Split(filepath.ToSlash(rel), "/")
-	for i, part := range parts[:len(parts)-1] {
+	// Folder rules apply below the action folder: its own name, or a parent's,
+	// such as vendor or test, is the app's choice.
+	below := 0
+	if strings.HasPrefix(filepath.ToSlash(rel)+"/", r.actionInApp+"/") {
+		below = strings.Count(r.actionInApp, "/") + 1
+	}
+	for i := below; i < len(parts)-1; i++ {
+		part := parts[i]
 		if skippedAnywhere[part] {
 			return key, skipSilently
 		}
@@ -278,7 +285,7 @@ func (r *resolver) place(candidate string) (string, string) {
 	// A package manager's store kept inside the app, such as a cargo home in
 	// .cargo or a cargo vendor folder, holds dependencies too. Only the part
 	// below the app is looked at: the app may itself sit under such a name.
-	if inDependencyStore("/" + filepath.ToSlash(rel)) {
+	if inDependencyStore("/" + strings.Join(parts[below:], "/")) {
 		return key, skipSilently
 	}
 
@@ -302,7 +309,7 @@ func (r *resolver) place(candidate string) (string, string) {
 	}
 
 	name := parts[len(parts)-1]
-	for _, part := range parts[:len(parts)-1] {
+	for _, part := range parts[below : len(parts)-1] {
 		if testDirs[part] {
 			return key, ReasonExcluded
 		}

@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -302,5 +303,58 @@ func TestBuild_Go_FollowsTheAppsOwnWorkspace(t *testing.T) {
 	got := reasons(d)
 	if len(got) != 2 || got["example.com/lib/gone"] != "unresolved" || got[".../o.go"] != "outside_app" {
 		t.Fatalf("incomplete = %v", got)
+	}
+}
+
+func TestBuild_FallbackCarriesOnlyTheLanguagesSourceFiles(t *testing.T) {
+	app, action := newApp(t)
+	writeTree(t, app, map[string]string{
+		"actions/greet/index.ts":             "export {}\n",
+		"actions/greet/lib/helper.ts":        "export {}\n",
+		"actions/greet/config.json":          "{\"key\":\"k\"}\n",
+		"actions/greet/.dev.vars":            "KEY=k\n",
+		"actions/greet/.yarnrc.yml":          "npmAuthToken: k\n",
+		"actions/greet/prod.tfvars":          "key = \"k\"\n",
+		"actions/greet/kubeconfig":           "token: k\n",
+		"actions/greet/service-account.json": "{}\n",
+		"actions/greet/.git-credentials":     "https://u:k@example.com\n",
+		"actions/greet/.eslintrc.js":         "module.exports = {}\n",
+		"actions/greet/README.md":            "readme\n",
+	})
+	stubEsbuild(t, nil, errors.New("esbuild must not run without its package"))
+
+	d := build(t, Request{AppDir: app, ActionDir: action, Language: TypeScript})
+
+	sameKeys(t, d, "index.ts", "lib/helper.ts")
+	if got := reasons(d); len(got) != 1 || got["index.ts"] != "unresolved" {
+		t.Fatalf("incomplete = %v", got)
+	}
+}
+
+func TestBuild_Go_CarriesEmbeddedFiles(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("go is not on PATH")
+	}
+	app, action := newApp(t)
+	writeTree(t, app, map[string]string{
+		"go.mod":                          "module example.com/app\n\ngo 1.22\n",
+		"actions/greet/main.go":           "package main\n\nimport _ \"embed\"\n\n//go:embed prompts/hello.txt\nvar hello string\n\nfunc main() { println(hello) }\n",
+		"actions/greet/prompts/hello.txt": "hello\n",
+	})
+
+	d := build(t, Request{AppDir: app, ActionDir: action, Language: Go})
+
+	sameKeys(t, d, "main.go", "prompts/hello.txt")
+	if len(d.Incomplete) != 0 {
+		t.Fatalf("incomplete = %v", d.Incomplete)
+	}
+}
+
+// The dump resolves the SDK as the real build does, or shared code reaching
+// it only through the build's alias would fail here and fall back.
+func TestEsbuildArgs_AliasTheSDKAsTheBuildDoes(t *testing.T) {
+	args := esbuildArgs("src/index.ts", "meta.json", "out.js")
+	if !slices.Contains(args, "--alias:@simpleplatform/sdk=@simpleplatform/sdk") {
+		t.Errorf("esbuild arguments %v lack the SDK alias", args)
 	}
 }

@@ -333,3 +333,37 @@ func TestCollect_ActionFolderLinkedFromOutsideTheAppCarriesTheEntry(t *testing.T
 		t.Fatalf("incomplete = %v", got)
 	}
 }
+
+// Folder rules apply below the action folder, not to its own name.
+func TestCollect_ActionFolderNamedLikeASkippedFolderIsCarried(t *testing.T) {
+	for _, name := range []string{"vendor", "test", "tests", "e2e", "fixtures"} {
+		t.Run(name, func(t *testing.T) {
+			app := t.TempDir()
+			action := filepath.Join(app, "actions", name)
+			writeTree(t, app, map[string]string{
+				"actions/" + name + "/main.go":         "package main\n",
+				"actions/" + name + "/lib/x.go":        "package lib\n",
+				"actions/" + name + "/vendor/dep/d.go": "package dep\n",
+				"actions/" + name + "/test/setup.go":   "package test\n",
+			})
+			candidates := []string{
+				filepath.Join(action, "main.go"),
+				filepath.Join(action, "lib", "x.go"),
+				filepath.Join(action, "vendor", "dep", "d.go"),
+				filepath.Join(action, "test", "setup.go"),
+			}
+
+			d, err := Collect(app, action, "main.go", candidates)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if len(d.Files) != 2 || d.Files["main.go"] == "" || d.Files["lib/x.go"] == "" {
+				t.Fatalf("files = %v", d.Files)
+			}
+			if got := reasons(*d); len(got) != 1 || got["test/setup.go"] != "excluded" {
+				t.Fatalf("incomplete = %v", got)
+			}
+		})
+	}
+}

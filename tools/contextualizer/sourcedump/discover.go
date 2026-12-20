@@ -47,7 +47,7 @@ type Request struct {
 func Build(ctx context.Context, req Request) ([]byte, error) {
 	entry, found, err := discover(ctx, req)
 	if err != nil {
-		found.files, _ = actionFiles(req.ActionDir)
+		found.files, _ = actionFiles(req.ActionDir, req.Language)
 		found.files = append(found.files, filepath.Join(req.ActionDir, filepath.FromSlash(entry)))
 	}
 	d, cerr := Collect(req.AppDir, req.ActionDir, entry, found.files)
@@ -91,9 +91,19 @@ func discover(ctx context.Context, req Request) (string, inputs, error) {
 	}
 }
 
-// actionFiles lists every file in the action folder, leaving out the folders
-// Collect would leave out anyway. Collect still filters and caps them.
-func actionFiles(actionDir string) ([]string, error) {
+// sourceExtensions are the files each language's build compiles.
+var sourceExtensions = map[Language][]string{
+	TypeScript: {".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"},
+	Go:         {".go"},
+	Rust:       {".rs"},
+}
+
+// actionFiles lists the language's source files in the action folder, leaving
+// out the folders Collect would leave out anyway. Collect still filters and
+// caps them. Other files, and files whose names start with a dot, are left
+// out: a config.json, .dev.vars or kubeconfig there may hold keys no name
+// rule can tell apart.
+func actionFiles(actionDir string, lang Language) ([]string, error) {
 	var files []string
 	err := filepath.WalkDir(actionDir, func(path string, e fs.DirEntry, err error) error {
 		if err != nil {
@@ -106,6 +116,9 @@ func actionFiles(actionDir string) ([]string, error) {
 			}
 			return nil
 		}
+		if strings.HasPrefix(e.Name(), ".") || !slices.Contains(sourceExtensions[lang], filepath.Ext(e.Name())) {
+			return nil
+		}
 		files = append(files, path)
 		return nil
 	})
@@ -115,14 +128,24 @@ func actionFiles(actionDir string) ([]string, error) {
 // runEsbuild bundles the entry with the action's own esbuild, writing the
 // metafile that lists every input it read.
 var runEsbuild = func(ctx context.Context, actionDir, entry, metafile, outfile string) error {
-	cmd := exec.CommandContext(ctx, "npx", "--no", "--", "esbuild", entry, "--bundle",
-		"--metafile="+metafile, "--outfile="+outfile, "--log-level=error")
+	cmd := exec.CommandContext(ctx, "npx", append([]string{"--no", "--", "esbuild"}, esbuildArgs(entry, metafile, outfile)...)...)
 	cmd.Dir = actionDir
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("esbuild: %s: %w", bytes.TrimSpace(out), err)
 	}
 	return nil
 }
+
+// esbuildArgs are the arguments the dump hands esbuild.
+func esbuildArgs(entry, metafile, outfile string) []string {
+	return []string{entry, "--bundle", "--metafile=" + metafile, "--outfile=" + outfile, "--log-level=error",
+		// The real build aliases the SDK to the action's own copy, and shared
+		// code may reach it only that way.
+		"--alias:" + sdkPackage + "=" + sdkPackage}
+}
+
+// sdkPackage is the platform's SDK, as the real build names it.
+const sdkPackage = "@simpleplatform/sdk"
 
 // typeScriptInputs asks esbuild which files the entry pulls in: relative
 // imports and tsconfig paths, as the build resolves them.
@@ -263,6 +286,7 @@ type goPackage struct {
 	Dir        string
 	GoFiles    []string
 	CgoFiles   []string
+	EmbedFiles []string
 	Standard   bool
 	Module     *struct {
 		Main    bool
@@ -351,7 +375,7 @@ func goInputs(ctx context.Context, appDir, actionDir string) (inputs, error) {
 	}
 
 	out, err = goCommand(ctx, actionDir, work, "list", "-e", "-deps",
-		"-json=ImportPath,Dir,GoFiles,CgoFiles,Standard,Module,Error", ".")
+		"-json=ImportPath,Dir,GoFiles,CgoFiles,EmbedFiles,Standard,Module,Error", ".")
 	if err != nil {
 		return inputs{}, err
 	}
@@ -386,8 +410,8 @@ func goInputs(ctx context.Context, appDir, actionDir string) (inputs, error) {
 				continue
 			}
 		}
-		for _, name := range append(p.GoFiles, p.CgoFiles...) {
-			found.files = append(found.files, filepath.Join(p.Dir, name))
+		for _, name := range slices.Concat(p.GoFiles, p.CgoFiles, p.EmbedFiles) {
+			found.files = append(found.files, filepath.Join(p.Dir, filepath.FromSlash(name)))
 		}
 	}
 	if len(found.files) == 0 {
