@@ -1340,7 +1340,7 @@ func TestActionToolTemplateMarkers(t *testing.T) {
 				t.Fatalf("TypeScript @tool marker presence does not match Tool=%v", tt.tool)
 			}
 			if tt.language == LanguageRust && !tt.tool {
-				for _, tag := range []string{"@tool", "@shortdesc", "@usewhen", "@parallelsafe"} {
+				for _, tag := range []string{"@tool", "@shortdesc", "@usewhen"} {
 					if strings.Contains(source, tag) {
 						t.Fatalf("plain Rust action contains tool documentation %q", tag)
 					}

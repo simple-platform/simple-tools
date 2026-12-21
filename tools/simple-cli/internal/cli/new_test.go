@@ -453,7 +453,7 @@ func TestNewActionCmd_Rust(t *testing.T) {
 			t.Errorf("main.rs missing %q", want)
 		}
 	}
-	for _, tag := range []string{"@tool", "@shortdesc", "@usewhen", "@parallelsafe"} {
+	for _, tag := range []string{"@tool", "@shortdesc", "@usewhen"} {
 		if strings.Contains(string(mainRs), tag) {
 			t.Errorf("plain Rust action contains tool tag %q", tag)
 		}

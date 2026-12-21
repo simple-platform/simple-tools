@@ -620,9 +620,7 @@ simple new action com.mycompany.crm close-lead "Close Lead" \
 
 **Making an action callable by an agent:** a scaffolded action is not a tool. It
 becomes one when its doc comment says so, with the `@tool`, `@shortdesc` and
-`@usewhen` tags the build carries into `action.json`, and `@parallelsafe` marks a
-tool that only reads as safe to run beside the other parallel-safe calls next to
-it in a batch — see [the action exposure vocabulary](docs/action-exposure-vocabulary.md).
+`@usewhen` tags the build carries into `action.json` — see [the action exposure vocabulary](docs/action-exposure-vocabulary.md).
 
 The agent commands are `simple new agent`, `simple new task-type` (including
 `--no-agent`), `simple new skill`, `simple new knowledge`, and `simple new tool`

@@ -6,7 +6,7 @@
 //! schema could not say. Four members, and no fifth.
 //!
 //! IT STATES NOTHING ABOUT THE TAG VOCABULARY. `@tool`, `@shortdesc`,
-//! `@usewhen` and `@parallelsafe` are claimed, validated and refused by the
+//! `@usewhen` are claimed, validated and refused by the
 //! caller, which is the program that writes `action.json`. That is why the
 //! comments travel out whole and the description travels out RAW, with every
 //! annotation line still where its author wrote it: the caller lifts its own
