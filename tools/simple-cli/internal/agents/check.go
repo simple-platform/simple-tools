@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -180,10 +181,12 @@ func (a *App) checkAgentTaskLink(link *AgentTaskTypeLink, add func(string, int, 
 
 func (a *App) checkTaskSkillLink(fsys fsx.FileSystem, link *TaskTypeSkillLink, add func(string, int, string)) {
 	var task *TaskType
-	if !link.TaskTypeRef.Readable {
-		add(link.File, link.Line, fmt.Sprintf("%s has an unreadable knowledge link: set its kind-of-work reference to `$app_record(\"task_type_key\")`.", taskLabel(a, nil, false, link.TaskTypeRef)))
+	if a.isAskAllyLookup(link.File, link.TaskTypeRef) {
+		// Ask Ally shows the knowledge linked to its kind of work on every turn.
+	} else if !link.TaskTypeRef.Readable {
+		add(link.File, link.Line, fmt.Sprintf("%s has an unreadable knowledge link: set its kind-of-work reference to `$app_record(\"task_type_key\")`%s.", taskLabel(a, nil, false, link.TaskTypeRef), askAllyHint))
 	} else if found, ok := a.resolveTaskType(link.TaskTypeRef); !ok {
-		add(link.File, link.Line, fmt.Sprintf("%s has a knowledge link to a kind of work that does not exist in this app: set its kind-of-work reference to `$app_record(\"task_type_key\")` for an app kind of work.", taskLabel(a, nil, false, link.TaskTypeRef)))
+		add(link.File, link.Line, fmt.Sprintf("%s has a knowledge link to a kind of work that does not exist in this app: set its kind-of-work reference to `$app_record(\"task_type_key\")` for an app kind of work%s.", taskLabel(a, nil, false, link.TaskTypeRef), askAllyHint))
 	} else {
 		task = found
 	}
@@ -669,6 +672,42 @@ func knowledgeName(knowledge *Knowledge) string {
 	}
 	return "knowledge"
 }
+
+// askAllyTaskType names the System app's kind of work behind Ask Ally. An app
+// attaches its own knowledge to Ask Ally by looking this kind of work up by name.
+const askAllyTaskType = "ally-general-task"
+
+const askAllyHint = ", or, to show app knowledge in Ask Ally, to a lookup of the System kind of work named `" + askAllyTaskType + "`"
+
+var askAllyQueryExpr = regexp.MustCompile(`(?:(\w+)\s*:\s*)?dev_simple_system__task_types\s*\(\s*where\s*:\s*\{\s*name\s*:\s*\{\s*_eq\s*:\s*"` + askAllyTaskType + `"\s*\}\s*\}`)
+
+// isAskAllyLookup reports whether ref reads the id of Ask Ally's kind of work
+// from a lookup that selects it by its exact name.
+func (a *App) isAskAllyLookup(file string, ref Reference) bool {
+	varName, jq, ok := parseVarRef(ref.Raw)
+	if !ok {
+		return false
+	}
+	entry, ok := a.lookups[file][varName]
+	if !ok {
+		return false
+	}
+	jq = strings.TrimSpace(jq)
+	if name := queryToolName(jq); name != "" && name != askAllyTaskType {
+		return false
+	}
+	for _, match := range askAllyQueryExpr.FindAllStringSubmatch(entry.query, -1) {
+		field := match[1]
+		if field == "" {
+			field = "dev_simple_system__task_types"
+		}
+		if strings.HasPrefix(jq, "."+field+"[") && strings.HasSuffix(jq, ".id") {
+			return true
+		}
+	}
+	return false
+}
+
 func (a *App) resolveTaskType(ref Reference) (*TaskType, bool) {
 	if !ref.Readable {
 		return nil, false
