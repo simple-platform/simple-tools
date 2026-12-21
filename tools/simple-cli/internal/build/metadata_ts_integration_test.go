@@ -554,15 +554,15 @@ func TestExtractTypeScriptMetadataReadsARetiredTagAsProse(t *testing.T) {
 	}
 }
 
-// THE DISPATCH CLAIM, THROUGH THE TYPESCRIPT PATH.
-func TestExtractTypeScriptMetadataCarriesTheParallelSafeClaimLast(t *testing.T) {
+// THE RETIRED TAG, THROUGH THE TYPESCRIPT PATH.
+func TestExtractTypeScriptMetadataStillCarryingTheRetiredTagBuildsWithoutIt(t *testing.T) {
 	requireGenerator(t)
 
-	actionDir := writeTSAction(t, "query-things", tsActionStating(parallelSafeStatement(" * ")))
+	actionDir := writeTSAction(t, "query-things", tsActionStating(retiredTagStatement(" * ")))
 
 	if err := ExtractMetadata(fsx.OSFileSystem{}, actionDir); err != nil {
 		t.Fatalf("expected the action to be described, got %v", err)
 	}
 
-	assertParallelSafeClaimCarried(t, actionDir)
+	assertRetiredTagNotCarried(t, actionDir)
 }

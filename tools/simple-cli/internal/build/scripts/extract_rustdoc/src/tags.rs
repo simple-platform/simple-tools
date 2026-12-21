@@ -1,7 +1,7 @@
 //! THE ANNOTATIONS THIS GENERATOR READS, AND NONE OF THEM IS THE EXPOSURE
 //! VOCABULARY.
 //!
-//! `@tool`, `@shortdesc`, `@usewhen` and `@parallelsafe` are claimed, validated
+//! `@tool`, `@shortdesc` and `@usewhen` are claimed, validated
 //! and refused by the caller that writes `action.json`. They are not claimed
 //! here and they are not refused here. A second copy of a vocabulary is a
 //! rule two programs get to disagree about, and the disagreement is silent —

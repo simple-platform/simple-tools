@@ -254,19 +254,15 @@ fn handler(request: Request<Input>) -> Result<Output, Error> {
 	}
 }
 
-// THE DISPATCH CLAIM, THROUGH THE RUST PATH.
-//
-// The Rust companion hands the claim to the script verbatim and states no
-// opinion about it, so this is where a sync that left the two halves disagreeing
-// about the name would show.
-func TestRustActionCarriesTheParallelSafeClaimLast(t *testing.T) {
+// THE RETIRED TAG, THROUGH THE RUST PATH.
+func TestRustActionStillCarryingTheRetiredTagBuildsWithoutIt(t *testing.T) {
 	requireRustGenerator(t)
 
 	actionDir := writeRustAction(t, "query-things", `use simpleplatform_sdk::prelude::*;
 `+rustPayloadSource+`
 /// Reads things.
 ///
-`+parallelSafeStatement("/// ")+`
+`+retiredTagStatement("/// ")+`
 /// @Payload Input
 fn handler(request: Request<Input>) -> Result<Output, Error> {
     Ok(Output {})
@@ -277,7 +273,7 @@ fn handler(request: Request<Input>) -> Result<Output, Error> {
 		t.Fatalf("expected the action to be described, got %v", err)
 	}
 
-	assertParallelSafeClaimCarried(t, actionDir)
+	assertRetiredTagNotCarried(t, actionDir)
 }
 
 // THE LISTING TAGS WITHOUT `@tool` ARE DROPPED IN RUST AS THEY ARE IN GO.

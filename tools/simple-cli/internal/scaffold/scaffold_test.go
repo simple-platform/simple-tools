@@ -678,12 +678,12 @@ func TestScaffoldedSpaceDeclaresTheExposureVocabulary(t *testing.T) {
 	}
 
 	for _, name := range build.ActionTagNames() {
-		// `@tool` and `@parallelsafe` carry no value, so they are modifier tags;
+		// `@tool` carries no value, so it is a modifier tag;
 		// every other name in the vocabulary carries one, so they are block
 		// tags. Declaring a modifier as a block tag makes TSDoc read the next
 		// line as its content.
 		want := "block"
-		if name == "tool" || name == "parallelsafe" {
+		if name == "tool" {
 			want = "modifier"
 		}
 
@@ -887,13 +887,6 @@ func TestTheScaffoldedRustActionIsDescribedAsItsTemplateSays(t *testing.T) {
 				if tool, marked := described.AI["tool"]; marked && tool != false {
 					t.Fatalf("a plain Rust action was marked as a tool: %#v", described.AI)
 				}
-			}
-
-			// The template leaves this claim to the author. A tool's comment
-			// names the tag while explaining it, and that mention must not be
-			// read as the claim.
-			if _, claimed := described.AI["parallelsafe"]; claimed {
-				t.Fatalf("a scaffolded action claims @parallelsafe that its author never wrote: %#v", described.AI)
 			}
 
 			if strings.Contains(described.Description, "@") {
