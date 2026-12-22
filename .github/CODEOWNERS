@@ -1,0 +1,4 @@
+# Protected grading rubric, agent instructions, and release/template files.
+/REVIEW.md @simple-platform/engineering
+/AGENTS.md @simple-platform/engineering
+/.github/ @simple-platform/engineering
