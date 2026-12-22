@@ -46,7 +46,7 @@ Record Spaces must follow the platform's visual standards and responsive rules:
 
 1. **Never render double headers:**
    - The platform host shell already renders the breadcrumbs, record title, and primary Save/Submit actions (`simple.ui.header.actions.set`), as well as the host line tabs (`simple.ui.tabs.set`).
-   - **Do NOT render a top-level page header (`<header>` with `h1` or large `h2`) or duplicate tab bar inside the Space iframe.** The Space iframe body must start immediately with the 2-column workspace content. Section headings belong *inside* their respective cards (`text-sm font-semibold` or `text-base font-semibold`), never spanning the page as an artificial secondary header.
+   - **Do NOT render a top-level page header (`<header>` with `h1` or large `h2`) or duplicate tab bar inside the Space iframe.** The Space iframe body must start immediately with the 2-column workspace content. Section headings belong _inside_ their respective cards (`text-sm font-semibold` or `text-base font-semibold`), never spanning the page as an artificial secondary header.
 2. **Do not restrict width:**
    - Do NOT clamp the outer Space container with artificial max-width constraints (such as `max-w-4xl`, `max-w-6xl`, or `max-width: 1400px; margin: 0 auto;`). Always use `width: 100%; max-width: 100%;` (`w-full max-w-none`) so the workspace takes full advantage of widescreen monitors.
 3. **Borderless primary elements (Activity and primary forms):**
@@ -59,9 +59,9 @@ Record Spaces must follow the platform's visual standards and responsive rules:
      - **Record briefing callout card:** High-contrast subtle surface (`var(--simple-color-surface)` with `var(--simple-color-border-subtle)`), icon tag (`✦ Record Briefing` using info status tokens), concise summary of the issue or record state, and revision badge.
      - **High-density KPI summary cards:** 3-card horizontal grid (e.g. Account health, open follow-ups, review target).
      - **Tabbed work sections (driven by host tabs):**
-       - *Overview:* Briefing, KPI chips, overview details, and related work action dock.
-       - *Record details:* Form implementation switcher, primary `<RecordForm record={record} />`, secondary comparison session, and document staging example.
-       - *Activity and files:* Full `<RecordActivity record={record} />` stream with note composer and field change audit timeline.
+       - _Overview:_ Briefing, KPI chips, overview details, and related work action dock.
+       - _Record details:_ Form implementation switcher, primary `<RecordForm record={record} />`, secondary comparison session, and document staging example.
+       - _Activity and files:_ Full `<RecordActivity record={record} />` stream with note composer and field change audit timeline.
    - **Right / Context Inspector Rail (~30%–33% width, sticky):**
      - Stays sticky in the viewport (`lg:sticky lg:top-4`) as the user works through the main stage tabs.
      - **Record properties card:** Status pill, Priority badge (`var(--simple-color-status-warning-*)`), Assignee avatar and name, Stage, and Last Revision.
@@ -99,7 +99,7 @@ Record Spaces must follow the platform's visual standards and responsive rules:
 ## Contract checks
 
 - The current route-record API is `simple.records.current()`; do not revive `simple.record()` or the old `simple.ui.header.setActions()` spelling.
-- `simple.ui.tabs.set()` and `simple.ui.header.actions.set()` are record-context APIs. Handle `unavailable` for older hosts or the wrong Space context instead of silently assuming negotiation.
+- `simple.ui.tabs.set()` and `simple.ui.header.actions.set()` work in both Record and Standalone Spaces when negotiated by the host (on mobile, actions render in the host MobileTopBar and overflow Action Sheet). Handle `unavailable` cleanly for older hosts that do not negotiate those capabilities.
 - Simple owns the canonical record route, shell, header, authorization, and fallback body. A configured Space supplies the custom body below the platform shell; do not rebuild platform navigation or header controls inside the iframe.
 - Host tabs are platform-rendered and URL-backed; their callback updates Space content but does not own route state.
 - The route record remains server-authorized and behavior-aware. Use its handle for edits and submit. Secondary `records.open()` handles do not change `simple.context` or the active route.

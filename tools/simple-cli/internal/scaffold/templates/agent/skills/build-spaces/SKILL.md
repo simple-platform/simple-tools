@@ -252,16 +252,31 @@ Do not use `simple.data.mutate()` to change the current record form. `record.upd
 
 An app Action does not update the managed route record; use its record handle for that workflow.
 
-### Host UI Dialogs and Panels (`simple.ui`)
+### Host UI Dialogs, Panels, Header Actions, Tabs, and Typed Navigation (`simple.ui` & `simple.navigation`)
 
-When the host UI capability is negotiated, Spaces can open standard platform creation dialogs and drawer panels without leaving the current Space:
+When negotiated by the host, both Record and Standalone Spaces can use platform-owned chrome, dialogs, and navigation (`appId` defaults to `simple.context.applicationId` when omitted):
 
+- **Host Header Actions & Tabs (`simple.ui.header.actions.set`, `simple.ui.tabs.set`)**:
+  Opt-in top-right actions and `?tab=` URL-synced tabs work in both Record and Standalone Spaces. On desktop, actions appear in the Space/Record header; on mobile, they surface automatically in the host `MobileTopBar` (with overflow in a native bottom Action Sheet).
+- **Confirm Dialog (`simple.ui.confirm.open`)**:
+  Opens a host-rendered confirmation (`AlertDialog` on desktop, bottom sheet on mobile) and resolves to `true` (confirmed) or `false` (cancelled):
+
+  ```ts
+  const confirmed = await simple.ui.confirm.open({
+    confirmLabel: 'Archive',
+    description: 'Moves the record out of active dispatch.',
+    title: 'Archive work order?',
+    variant: 'destructive',
+  })
+  ```
+
+- **Toasts (`simple.ui.toast.show`)**:
+  Supports `variant: 'default' | 'success' | 'destructive'` (with native haptics on mobile).
 - **Create Record Dialog (`simple.ui.createRecord.open`)**:
-  Opens the standard platform record creation modal for an application and table:
+  Opens the standard platform record creation modal (bottom drawer on mobile) without navigating:
 
   ```ts
   const created = await simple.ui.createRecord.open({
-    appId: 'dev.simple.ui_fixtures',
     defaults: { name: 'New Record', workflow_stage: 'Draft' },
     tableName: 'ui_fixture_record',
   })
@@ -269,24 +284,43 @@ When the host UI capability is negotiated, Spaces can open standard platform cre
   ```
 
 - **Drawer Panels (`simple.ui.panel.open` & `simple.ui.panel.close`)**:
-  Opens a host-managed slide-out drawer panel displaying either a record (`kind: 'record'`) or an app-owned Space (`kind: 'space'`). Like modal dialogs, `panel.open()` returns a Promise that settles when the panel closes, resolving with `{ closed: true, id: string }`:
+  Opens a host-managed slide-out drawer panel (bottom sheet on mobile) displaying either a record (`kind: 'record'`) or an app-owned Space by semantic name (`kind: 'space', space: 'my-space'`). Returns a Promise resolving with `{ closed: true, id: string }` when dismissed:
 
   ```ts
-  // Opens a record in the host panel and awaits until dismissed or closed
-  const result = await simple.ui.panel.open({
-    appId: 'dev.simple.ui_fixtures',
+  await simple.ui.panel.open({
     kind: 'record',
     recordId: 'UIF000001',
     tableName: 'ui_fixture_record',
   })
-  // `result` is { closed: true, id: string }
-  ```
-
-  Users can dismiss the drawer panel by clicking the dark backdrop overlay or pressing Escape. A Space can also close it programmatically:
-
-  ```ts
+  await simple.ui.panel.open({
+    kind: 'space',
+    space: 'solar-command-hub',
+  })
   await simple.ui.panel.close()
   ```
+
+- **Typed Navigation & URL-Synced Params (`simple.navigation.open` & `simple.navigation.params`)**:
+  Navigate with typed destinations instead of constructing raw URL paths:
+
+  ```ts
+  simple.navigation.open({
+    kind: 'record',
+    recordId: 'REC001',
+    tab: 'details',
+    tableName: 'work_order'
+  })
+  simple.navigation.open({ kind: 'table', tableName: 'work_order' })
+  simple.navigation.open({
+    kind: 'space',
+    params: { view: 'fleet' },
+    space: 'operations'
+  })
+  simple.navigation.open({ documentId: 'KNW001', kind: 'knowledge' })
+  simple.navigation.open({ kind: 'task', taskId: 'TSK001' })
+  simple.navigation.open({ kind: 'url', target: 'new-tab', url: 'https://example.com' })
+  ```
+
+  Keep Space sub-views and filters synced with the host URL (without remounting the iframe) using `simple.navigation.params.get()`, `set(patch, { replace? })`, and `subscribe(listener)` so browser Back and mobile swipe-back work natively.
 
 ### Accessing External APIs
 
