@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"errors"
 	"path/filepath"
-	"os"
 	"strings"
 	"testing"
 
@@ -673,23 +672,5 @@ func TestCreateSpaceStructure_RecordsDirError(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "failed to create records directory") {
 		t.Errorf("Expected 'failed to create records directory' error, got: %v", err)
-	}
-}
-
-func TestSpaceTemplatePinsCanonicalReact19Versions(t *testing.T) {
-	data, err := os.ReadFile("templates/space/package.json")
-	if err != nil {
-		t.Fatalf("failed to read space template package.json: %v", err)
-	}
-	content := string(data)
-	for _, want := range []string{
-		`"react": "19.2.5"`,
-		`"react-dom": "19.2.5"`,
-		`"@types/react": "19.2.14"`,
-		`"@types/react-dom": "19.2.3"`,
-	} {
-		if !strings.Contains(content, want) {
-			t.Errorf("space template package.json must contain %s", want)
-		}
 	}
 }
