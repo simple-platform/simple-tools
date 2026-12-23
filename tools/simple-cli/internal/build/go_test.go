@@ -176,8 +176,27 @@ func TestBuildAction_Go_WritesNoModule(t *testing.T) {
 	if result.Error != nil {
 		t.Fatalf("BuildAction() error = %v, want success after metadata extraction", result.Error)
 	}
-	if fileExists(filepath.Join(actionDir, "build")) {
-		t.Error("A build directory was created for an action this CLI does not compile")
+	for _, module := range []string{"release.wasm", "release.async.wasm"} {
+		if fileExists(filepath.Join(actionDir, "build", module)) {
+			t.Errorf("build/%s was written for an action this CLI does not compile", module)
+		}
+	}
+}
+
+// A GO ACTION'S SOURCE TRAVELS WITH THE APP, LIKE EVERY OTHER ACTION'S.
+func TestBuildAction_Go_WritesTheSourceDump(t *testing.T) {
+	withGoBuildHarness(t, nil)
+
+	actionDir := goAction(t, t.TempDir())
+	m := NewBuildManager(DefaultBuildOptions())
+
+	if result := m.BuildAction(context.Background(), actionDir, nil); result.Error != nil {
+		t.Fatalf("BuildAction() error = %v", result.Error)
+	}
+
+	dump := readSourceDump(t, actionDir)
+	if dump.Entry != "main.go" || dump.Files["main.go"] != "package main\n" {
+		t.Fatalf("source.json = %+v", dump)
 	}
 }
 

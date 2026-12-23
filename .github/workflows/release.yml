@@ -234,7 +234,9 @@ jobs:
           major_pattern: '/\((simple-cli|cli)\)!:|\(simple-cli\)!?: release the next major/'
           minor_pattern: '/feat\((simple-cli|cli)\):/'
           version_format: '${major}.${minor}.${patch}'
-          change_path: tools/simple-cli
+          # The CLI compiles the contextualizer in (tools/simple-cli/go.mod), so
+          # a change there is a change to the CLI too. Paths are space-separated.
+          change_path: tools/simple-cli tools/contextualizer
           namespace: simple-cli
           bump_each_commit: false
           search_commit_body: false

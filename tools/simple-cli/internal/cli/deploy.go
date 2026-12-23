@@ -167,6 +167,7 @@ func prepareDeployBuildOutputs(fsys fsx.FileSystem, appPath string) error {
 			filepath.Join(dir, "action.json"),
 			filepath.Join(dir, "build", "release.wasm"),
 			filepath.Join(dir, "build", "release.async.wasm"),
+			filepath.Join(dir, "build", "source.json"),
 		}
 		hasOutput := false
 		for _, output := range outputs {
@@ -185,8 +186,8 @@ func prepareDeployBuildOutputs(fsys fsx.FileSystem, appPath string) error {
 			// action.json is left in place: the build rewrites it for every
 			// action it builds, and a repository may track it, so removing it
 			// would leave the working tree changed if the build then fails.
-			// Only the WebAssembly files can go stale, when an action stops
-			// being built for one environment.
+			// Only the WebAssembly files and the source dump can go stale,
+			// when an action stops being built for one environment.
 			for _, output := range outputs[1:] {
 				if err := fsys.Remove(output); err != nil {
 					return fmt.Errorf("failed to remove old action output %s: %w", output, err)

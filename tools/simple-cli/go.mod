@@ -3,6 +3,7 @@ module simple-cli
 go 1.25.5
 
 require (
+	contextualizer v0.0.0
 	github.com/charmbracelet/bubbles v0.21.1
 	github.com/charmbracelet/bubbletea v1.3.10
 	github.com/charmbracelet/lipgloss v1.1.0
@@ -37,3 +38,5 @@ require (
 	golang.org/x/sys v0.44.0 // indirect
 	golang.org/x/text v0.3.8 // indirect
 )
+
+replace contextualizer => ../contextualizer

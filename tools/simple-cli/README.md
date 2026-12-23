@@ -161,6 +161,12 @@ simple new action com.mycompany.crm send-email "Send Email" \
 Build an application's actions and spaces. A Go action succeeds after its
 metadata is generated; the note says the platform compiles its module at deploy.
 
+The build also writes each action's source into `build/source.json`, and
+`simple deploy` sends it in the app bundle beside the action's modules. It
+holds the action's own files and the local files they include, never
+dependencies, build output, tests or credential files. The platform stores it
+privately for its own use and never shows it to app users.
+
 **Usage:**
 
 ```bash

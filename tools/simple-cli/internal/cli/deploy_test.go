@@ -170,6 +170,7 @@ func TestPrepareDeployBuildOutputs(t *testing.T) {
 		name         string
 		makeAction   bool
 		staleAction  bool
+		staleSource  bool
 		staleSpace   bool
 		rebuiltSpace bool
 		neverBuilt   bool
@@ -182,6 +183,7 @@ func TestPrepareDeployBuildOutputs(t *testing.T) {
 		{name: "remove old files from rebuilt space", rebuiltSpace: true},
 		{name: "refuse old space output when package manifest is missing", staleSpace: true, wantErr: `space "legacy"`},
 		{name: "refuse artifacts for an action the build skips", staleAction: true, wantErr: `action "legacy"`},
+		{name: "refuse a source dump for an action the build skips", staleSource: true, wantErr: `action "legacy"`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -203,8 +205,12 @@ func TestPrepareDeployBuildOutputs(t *testing.T) {
 					}
 				}
 			}
-			if tt.staleAction {
-				path := filepath.Join(app, "actions", "legacy", "build", "release.wasm")
+			if tt.staleAction || tt.staleSource {
+				output := "release.wasm"
+				if tt.staleSource {
+					output = "source.json"
+				}
+				path := filepath.Join(app, "actions", "legacy", "build", output)
 				if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 					t.Fatal(err)
 				}

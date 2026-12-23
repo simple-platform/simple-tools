@@ -1108,6 +1108,48 @@ func TestCheckValidFixtureAndAppOnlyTarget(t *testing.T) {
 	}
 }
 
+func TestCheckAskAllyKnowledgeLink(t *testing.T) {
+	const askAllyQuery = `query {
+  ally: dev_simple_system__task_types(where: { name: { _eq: "ally-general-task" } } limit: 1) { id }
+  knowledge: dev_simple_system__app_records(where: { application_id: { _eq: "com.other.app" } }) { logical_key id: target_record_id }
+}`
+	const otherWorkQuery = `query {
+  work: dev_simple_system__task_types(where: { application_id: { _eq: "com.other.app" } name: { _eq: "other-task" } }) { id name }
+}`
+	tests := []struct {
+		name, query, task, knowledge, want string
+	}{
+		{name: "app knowledge on Ask Ally is accepted", query: askAllyQuery, task: `$var('ally_lookup') |> $jq('.ally[0].id')`, knowledge: `$app_record("knowledge_return_terms")`},
+		{name: "app knowledge on another foreign kind of work is refused", query: otherWorkQuery, task: `$var('ally_lookup') |> $jq('.work[] | select(.name == "other-task") | .id')`, knowledge: `$app_record("knowledge_return_terms")`, want: "kind of work that does not exist in this app"},
+		{name: "foreign knowledge on Ask Ally is refused", query: askAllyQuery, task: `$var('ally_lookup') |> $jq('.ally[0].id')`, knowledge: `$var('ally_lookup') |> $jq('.knowledge[] | select(.logical_key == "other_terms") | .id')`, want: "knowledge reference"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			a := loadFixtureModel(t)
+			file := "apps/" + fixtureAppID + "/records/all.scl"
+			vars := map[string]lookup{"ally_lookup": {query: test.query, name: queryField(nameExpr, test.query), appID: queryField(appIDExpr, test.query), file: file}}
+			a.lookups[file] = vars
+			knowledge := &Knowledge{Key: "knowledge_return_terms", Title: "Return Terms", Body: Body{Path: "knowledge/return-terms.md", Readable: true}}
+			a.Knowledge = append(a.Knowledge, knowledge)
+			a.records[knowledge.Key] = record{table: "knowledge", key: knowledge.Key, file: file, line: 100}
+			link := &TaskTypeSkillLink{Key: "ally_terms", File: file, Line: 101, TaskTypeRef: refFor(test.task, vars, a.ID, nil), KnowledgeRef: refFor(test.knowledge, vars, a.ID, nil)}
+			f := fixtureFS(t)
+			f.put(knowledge.Body.Path, []byte("Terms used for return decisions.\n"))
+			var problems []Problem
+			add := func(file string, line int, rule string) {
+				problems = append(problems, Problem{File: file, Line: line, Rule: rule})
+			}
+			a.checkTaskSkillLink(f, link, add)
+			if test.want == "" && len(problems) != 0 {
+				t.Fatalf("unexpected problems: %#v", problems)
+			}
+			if test.want != "" && !problemContains(problems, test.want) {
+				t.Fatalf("missing problem %q: %#v", test.want, problems)
+			}
+		})
+	}
+}
+
 func TestCheckRuleCases(t *testing.T) {
 	tests := []struct {
 		name, want string
