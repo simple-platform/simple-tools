@@ -299,6 +299,9 @@ When negotiated by the host, both Record and Standalone Spaces can use platform-
   await simple.ui.panel.close()
   ```
 
+- **Prefer host-owned overlays over custom in-iframe modals**:
+  For confirmations, detail/wizard panels, and record creation, prefer `simple.ui.confirm.open`, `simple.ui.panel.open({ kind: 'record' | 'space', ... })`, and `simple.ui.createRecord.open` instead of custom fixed-position iframe modals or `window.confirm`. Host overlays render above the iframe across the full viewport as swipeable Vaul bottom drawers on mobile (with background scaling, safe-area insets, haptics, and Back-button dismissal) and native dialogs/sheets on desktop. Host confirm/panel APIs intentionally do not accept arbitrary HTML; for rich custom overlay flows, open a dedicated app-owned Space via `simple.ui.panel.open({ kind: 'space', space: 'my-space' })`.
+
 - **Typed Navigation & URL-Synced Params (`simple.navigation.open` & `simple.navigation.params`)**:
   Navigate with typed destinations instead of constructing raw URL paths:
 
