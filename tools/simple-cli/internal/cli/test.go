@@ -264,6 +264,17 @@ func runTest(cmd *cobra.Command, args []string) error {
 	installFailed := installPackages(fsys, testDirs, runsUnderNpm, sem, jsonMode)
 	failed += len(installFailed)
 
+	runnable := len(testDirs) - len(installFailed)
+
+	// With one target, buffering its output only hides progress: a long suite
+	// looks like a hang, so its output goes straight to the terminal. With
+	// several, buffering each target's output keeps the lines of targets
+	// running side by side from mixing, so each prints as one block at the
+	// end, and a line when it starts says it is under way. JSON mode prints
+	// nothing from the runner, so it always buffers.
+	stream := runnable == 1 && !jsonMode
+	announceStart := runnable > 1 && !jsonMode
+
 	for _, tDir := range testDirs {
 		if installFailed[tDir] {
 			continue
@@ -369,6 +380,22 @@ func runTest(cmd *cobra.Command, args []string) error {
 			execCmd.Stdout = &stdoutBuf
 			execCmd.Stderr = &stderrBuf
 
+			name := filepath.Base(tDir)
+
+			if stream {
+				// os.Stdout is read here rather than at start-up because tests
+				// swap it. An *os.File is handed to the child as it is, so the
+				// output appears as the runner writes it.
+				execCmd.Stdout = os.Stdout
+				fmt.Printf("\n==> Testing %s\n", name)
+			} else if announceStart {
+				// Held under mu so the line never lands inside another
+				// target's block.
+				mu.Lock()
+				fmt.Printf("==> Started %s\n", name)
+				mu.Unlock()
+			}
+
 			startTime := time.Now()
 			err := execCmd.Run()
 			duration := time.Since(startTime)
@@ -376,8 +403,15 @@ func runTest(cmd *cobra.Command, args []string) error {
 			mu.Lock()
 			defer mu.Unlock()
 
-			if !jsonMode {
-				fmt.Printf("\n==> Testing %s (took %v)\n", filepath.Base(tDir), duration.Round(time.Millisecond))
+			if stream {
+				// Stderr is held back and shown only on failure, as in the
+				// buffered path.
+				if err != nil && stderrBuf.Len() > 0 {
+					fmt.Print(stderrBuf.String())
+				}
+				fmt.Printf("==> Finished %s (took %v)\n", name, duration.Round(time.Millisecond))
+			} else if !jsonMode {
+				fmt.Printf("\n==> Testing %s (took %v)\n", name, duration.Round(time.Millisecond))
 
 				// Always print standard output which contains the pretty Vitest reporting
 				if stdoutBuf.Len() > 0 {
