@@ -105,14 +105,14 @@ func TestLintSCLRunsBuildRecordChecks(t *testing.T) {
 		{
 			name:   "unfinished record marker is reported",
 			record: "set agent, helper {\n  description: TODO(simple): finish this\n}\n",
-			want:   "apps/com.acme.demo/records/agents.scl:2:",
+			want:   "apps/com.acme.demo/records/10_agents.scl:2:",
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			root := t.TempDir()
 			appDir := filepath.Join(root, "apps", "com.acme.demo")
-			writeLintFile(t, root, "apps/com.acme.demo/records/agents.scl", tt.record)
+			writeLintFile(t, root, "apps/com.acme.demo/records/10_agents.scl", tt.record)
 			findings, err := checkSCLWorkspace(fsx.OSFileSystem{}, root, []string{appDir}, []string{appDir}, lintSCLParserMock{})
 			if err != nil {
 				t.Fatalf("checkSCLWorkspace() error = %v", err)
@@ -150,8 +150,8 @@ func TestLintSCLReusesParsedRecordBlocks(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			root := t.TempDir()
 			appDir := filepath.Join(root, "apps", "com.acme.demo")
-			recordPath := filepath.Join(appDir, "records", "agents.scl")
-			writeLintFile(t, root, "apps/com.acme.demo/records/agents.scl", tt.record)
+			recordPath := filepath.Join(appDir, "records", "10_agents.scl")
+			writeLintFile(t, root, "apps/com.acme.demo/records/10_agents.scl", tt.record)
 			calls := make(map[string]int)
 			parser := lintSCLParserMock{parse: func(path string) ([]config.SCLBlock, error) {
 				calls[filepath.Clean(path)]++
@@ -204,7 +204,7 @@ func TestLintSCLRunsForRecordsOnlyAppTargets(t *testing.T) {
 				if err := os.RemoveAll(filepath.Join(root, "apps/com.acme.demo/spaces")); err != nil {
 					t.Fatal(err)
 				}
-				writeLintFile(t, root, "apps/com.acme.demo/records/agent.scl", "set agent, helper {}\n")
+				writeLintFile(t, root, "apps/com.acme.demo/records/10_agent.scl", "set agent, helper {}\n")
 			}
 			t.Chdir(root)
 			parserCalls := 0

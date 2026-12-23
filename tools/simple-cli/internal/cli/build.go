@@ -570,12 +570,14 @@ func writeAgentProblems(w io.Writer, appID string, problems []agents.Problem) {
 	}
 }
 
-func agentProblemCount(count int) string {
+// appProblemCount says "app" because the count covers every app-level check
+// (unfinished markers, record file names, agent links), not only agents.
+func appProblemCount(count int) string {
 	noun := "problems"
 	if count == 1 {
 		noun = "problem"
 	}
-	return fmt.Sprintf("%d agent %s", count, noun)
+	return fmt.Sprintf("%d app %s", count, noun)
 }
 
 // buildResult is the outcome of building one action or space.
@@ -770,7 +772,7 @@ func runAllBuildTargetsWithJSONWriter(ctx context.Context, manager *build.BuildM
 			}
 		}
 		if len(agentProblemList) > 0 {
-			fmt.Fprintf(os.Stderr, "Build failed because of %s.\n", agentProblemCount(len(agentProblemList)))
+			fmt.Fprintf(os.Stderr, "Build failed because of %s.\n", appProblemCount(len(agentProblemList)))
 		}
 	}
 
@@ -793,12 +795,12 @@ func runAllBuildTargetsWithJSONWriter(ctx context.Context, manager *build.BuildM
 		}
 
 		if len(agentProblemList) > 0 {
-			return fmt.Errorf("%s failed to build; build failed because of %s", strings.Join(parts, " and "), agentProblemCount(len(agentProblemList)))
+			return fmt.Errorf("%s failed to build; build failed because of %s", strings.Join(parts, " and "), appProblemCount(len(agentProblemList)))
 		}
 		return fmt.Errorf("%s failed to build", strings.Join(parts, " and "))
 	}
 	if len(agentProblemList) > 0 {
-		return fmt.Errorf("build failed because of %s", agentProblemCount(len(agentProblemList)))
+		return fmt.Errorf("build failed because of %s", appProblemCount(len(agentProblemList)))
 	}
 	return nil
 }

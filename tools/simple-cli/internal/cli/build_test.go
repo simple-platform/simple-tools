@@ -164,8 +164,8 @@ func TestBuildEmptyAppTargetAgentChecks(t *testing.T) {
 		wantText     string
 	}{
 		{name: "agents only is a valid target", withRecords: true, hasAgents: true, json: true, wantStatus: "complete"},
-		{name: "agent problems fail text build", withRecords: true, hasAgents: true, problems: []agents.Problem{problem}, wantErr: "1 agent problem", wantText: "com.acme.shop: 1 thing left:\napps/com.acme.shop/records/71_agents.scl:8: replace the remaining guidance.\nBuild failed because of 1 agent problem.\n"},
-		{name: "agent problems fail JSON build", withRecords: true, hasAgents: true, problems: []agents.Problem{problem}, json: true, wantErr: "1 agent problem", wantStatus: "failed", wantProblemN: 1},
+		{name: "agent problems fail text build", withRecords: true, hasAgents: true, problems: []agents.Problem{problem}, wantErr: "1 app problem", wantText: "com.acme.shop: 1 thing left:\napps/com.acme.shop/records/71_agents.scl:8: replace the remaining guidance.\nBuild failed because of 1 app problem.\n"},
+		{name: "agent problems fail JSON build", withRecords: true, hasAgents: true, problems: []agents.Problem{problem}, json: true, wantErr: "1 app problem", wantStatus: "failed", wantProblemN: 1},
 		{name: "empty app remains an invalid target", wantErr: "no actions or spaces found", wantStatus: ""},
 	}
 
@@ -282,9 +282,9 @@ func TestAgentProblemCountUsesSingularForOne(t *testing.T) {
 	for _, test := range []struct {
 		count int
 		want  string
-	}{{1, "1 agent problem"}, {2, "2 agent problems"}} {
-		if got := agentProblemCount(test.count); got != test.want {
-			t.Errorf("agentProblemCount(%d) = %q, want %q", test.count, got, test.want)
+	}{{1, "1 app problem"}, {2, "2 app problems"}} {
+		if got := appProblemCount(test.count); got != test.want {
+			t.Errorf("appProblemCount(%d) = %q, want %q", test.count, got, test.want)
 		}
 	}
 }
@@ -384,7 +384,7 @@ func (f *agentCheckFS) ReadDir(name string) ([]os.DirEntry, error) {
 
 func newAgentCheckFS(actionMarker bool) *agentCheckFS {
 	files := map[string][]byte{
-		"apps/com.acme.crm/records/unrelated.scl": []byte("not valid SCL\n"),
+		"apps/com.acme.crm/records/10_unrelated.scl": []byte("not valid SCL\n"),
 	}
 	if actionMarker {
 		files["apps/com.acme.crm/actions/prepare/src/index.ts"] = []byte("// TODO(simple): finish this action\n")
@@ -405,13 +405,13 @@ func TestBuildAllowsUnrelatedUnparseableRecordsWithoutAgentsAndKeepsMarkerCheck(
 	}{
 		{name: "unrelated malformed record builds"},
 		{name: "people-only work with inline shape skips agent checks", records: "set task_type, task_type_returns {\n  schema { input {} }\n}\n"},
-		{name: "action marker still blocks build", marker: true, wantErr: "1 agent problem"},
+		{name: "action marker still blocks build", marker: true, wantErr: "1 app problem"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			fsys := newAgentCheckFS(tt.marker)
 			if tt.records != "" {
-				fsys.Files["apps/com.acme.crm/records/unrelated.scl"] = []byte(tt.records)
+				fsys.Files["apps/com.acme.crm/records/10_unrelated.scl"] = []byte(tt.records)
 			}
 			declared, declarationErr := appHasAgentDeclarations(fsys, "com.acme.crm")
 			if declarationErr != nil || declared {
@@ -429,6 +429,26 @@ func TestBuildAllowsUnrelatedUnparseableRecordsWithoutAgentsAndKeepsMarkerCheck(
 				t.Errorf("build JSON omitted the always-present agent_problems field: %s", stdout)
 			}
 		})
+	}
+}
+
+func TestBuildRefusesRecordFileNamesThePlatformCannotLoad(t *testing.T) {
+	oldJSON, oldCheck := jsonOutput, checkBuildAgents
+	defer func() { jsonOutput, checkBuildAgents = oldJSON, oldCheck }()
+	jsonOutput = true
+	checkBuildAgents = agents.Check
+	fsys := newAgentCheckFS(false)
+	fsys.Files["apps/com.acme.crm/records/sales/r20_triggers.scl"] = []byte("not valid SCL\n")
+	var runErr error
+	stdout := captureStdout(t, func() {
+		runErr = runBuildAll(build.NewBuildManager(build.BuildOptions{Concurrency: 1}), nil, nil,
+			buildAgentTarget{appID: "com.acme.crm", fsys: fsys})
+	})
+	if runErr == nil || !strings.Contains(runErr.Error(), "1 app problem") {
+		t.Fatalf("runBuildAll() error = %v, want one problem", runErr)
+	}
+	if !strings.Contains(stdout, "apps/com.acme.crm/records/sales/r20_triggers.scl") {
+		t.Errorf("build output does not name the record file: %s", stdout)
 	}
 }
 
@@ -457,21 +477,21 @@ func TestBuildUsesParsedAgentRecordKinds(t *testing.T) {
 			name:         "agent record runs agent checks",
 			record:       "set agent, agent_support {}\n",
 			parserOutput: `[{"name":["agent","agent_support"],"type":"block","key":"set","children":[],"key_loc":{"line":1,"col":1},"name_loc":{"line":1,"col":26}}]`,
-			wantErr:      "1 agent problem",
+			wantErr:      "1 app problem",
 			wantProblems: 1,
 		},
 		{
 			name:         "agent task link by itself runs agent checks",
 			record:       "set agent_task_type, link_people {}\n",
 			parserOutput: `[{"name":["agent_task_type","link_people"],"type":"block","key":"set","children":[],"key_loc":{"line":1,"col":1},"name_loc":{"line":1,"col":34}}]`,
-			wantErr:      "2 agent problems",
+			wantErr:      "2 app problems",
 			wantProblems: 2,
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			fsys := newAgentCheckFS(false)
-			fsys.Files["apps/com.acme.crm/records/unrelated.scl"] = []byte(tt.record)
+			fsys.Files["apps/com.acme.crm/records/10_unrelated.scl"] = []byte(tt.record)
 			checkBuildAgents = func(fsys fsx.FileSystem, repoRoot, appID string) ([]agents.Problem, error) {
 				parser := func(string) ([]byte, error) { return []byte(tt.parserOutput), nil }
 				return agents.CheckWithParser(fsys, repoRoot, appID, parser)

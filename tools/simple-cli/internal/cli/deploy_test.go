@@ -370,7 +370,7 @@ func TestRunDeployWithAgentProblemsStopsBeforeCollecting(t *testing.T) {
 				opts := deployOptions{appPath: "apps/com.acme.shop", env: "dev", dryRun: tt.dryRun, mode: progressPlain, fsys: fsys}
 				var out bytes.Buffer
 				err := runDeployWith(context.Background(), &out, f.deps(), opts)
-				if err == nil || !strings.Contains(err.Error(), "1 agent problem remains") {
+				if err == nil || !strings.Contains(err.Error(), "1 app problem remains") {
 					t.Fatalf("runDeployWith() error = %v, want agent check failure", err)
 				}
 				if checkCalls != 1 {
@@ -418,8 +418,8 @@ func TestRunDeployWithTwoAgentProblemsStopsBeforeCollecting(t *testing.T) {
 			fsys: &fsx.MockFileSystem{Files: map[string][]byte{"apps/com.acme.shop/records": nil}}}
 		var out bytes.Buffer
 		err := runDeployWith(context.Background(), &out, fixture.deps(), opts)
-		if err == nil || !strings.Contains(err.Error(), "2 agent problems remain") {
-			t.Fatalf("runDeployWith() error = %v, want two agent problems", err)
+		if err == nil || !strings.Contains(err.Error(), "2 app problems remain") {
+			t.Fatalf("runDeployWith() error = %v, want two app problems", err)
 		}
 		if collected || fixture.versioner.bumped() != 0 {
 			t.Errorf("collected = %v, version bumps = %d; want neither", collected, fixture.versioner.bumped())
@@ -582,7 +582,7 @@ func TestRunDeployWithJSONBuildFailureKeepsBuildReport(t *testing.T) {
 		buildErr  string
 	}{
 		{name: "compiler error", buildJSON: `{"status":"failed","errors":{"lookup":"compiler failed"}}`, buildErr: "1 action(s) failed to build"},
-		{name: "agent finding", buildJSON: `{"status":"failed","agent_problems":[{"file":"records/agents.scl","line":4,"rule":"fix guidance"}]}`, buildErr: "build failed because of 1 agent problem"},
+		{name: "agent finding", buildJSON: `{"status":"failed","agent_problems":[{"file":"records/agents.scl","line":4,"rule":"fix guidance"}]}`, buildErr: "build failed because of 1 app problem"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -690,7 +690,7 @@ func TestDeployAllowsUnrelatedUnparseableRecordsWithoutAgentsAndKeepsMarkerCheck
 		wantErr string
 	}{
 		{name: "unrelated malformed record deploys"},
-		{name: "action marker still blocks deploy", marker: true, wantErr: "1 agent problem remains"},
+		{name: "action marker still blocks deploy", marker: true, wantErr: "1 app problem remains"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -710,6 +710,35 @@ func TestDeployAllowsUnrelatedUnparseableRecordsWithoutAgentsAndKeepsMarkerCheck
 			})
 		})
 	}
+}
+
+func TestDeployDryRunRefusesRecordFileNamesThePlatformCannotLoad(t *testing.T) {
+	oldCheck := checkBuildAgents
+	defer func() { checkBuildAgents = oldCheck }()
+	checkBuildAgents = agents.Check
+	synctest.Test(t, func(t *testing.T) {
+		f := newDeployFixture()
+		f.versioner.id = "com.acme.crm"
+		collected := false
+		f.collect = func(func(int, int)) (map[string]deploy.FileInfo, error) {
+			collected = true
+			return smallApp, nil
+		}
+		fsys := newAgentCheckFS(false)
+		fsys.Files["apps/com.acme.crm/records/sales/r20_triggers.scl"] = []byte("not valid SCL\n")
+		opts := deployOptions{appPath: "apps/com.acme.crm", env: "dev", dryRun: true, mode: progressPlain, fsys: fsys}
+		var out bytes.Buffer
+		err := runDeployWith(context.Background(), &out, f.deps(), opts)
+		if err == nil || !strings.Contains(err.Error(), "1 app problem remains") {
+			t.Fatalf("runDeployWith() error = %v, want the record name problem", err)
+		}
+		if collected || f.versioner.bumped() != 0 {
+			t.Errorf("collected = %v, version bumps = %d; want neither", collected, f.versioner.bumped())
+		}
+		if !strings.Contains(out.String(), "apps/com.acme.crm/records/sales/r20_triggers.scl") {
+			t.Errorf("deploy output does not name the record file: %s", out.String())
+		}
+	})
 }
 
 func TestRunDeployChecksTheSuppliedAppFolder(t *testing.T) {
@@ -741,7 +770,7 @@ func TestRunDeployChecksTheSuppliedAppFolder(t *testing.T) {
 			fsys: &fsx.MockFileSystem{Files: map[string][]byte{"apps/deployed-copy": nil}}}
 		var out bytes.Buffer
 		err := runDeployWith(context.Background(), &out, fixture.deps(), opts)
-		if err == nil || !strings.Contains(err.Error(), "1 agent problem remains") {
+		if err == nil || !strings.Contains(err.Error(), "1 app problem remains") {
 			t.Fatalf("runDeployWith() error = %v, want agent check failure", err)
 		}
 		if collected {
@@ -759,8 +788,8 @@ func TestDeployAgentProblemsUseJSONOutput(t *testing.T) {
 	d := &deployRun{opts: deployOptions{json: true}, facts: &deployFacts{}, agentProblems: []agents.Problem{problem}}
 	d.facts.set(func(facts *deployFactsSnapshot) { facts.appID = "com.acme.shop" })
 	var out bytes.Buffer
-	err := d.reportFailure(&out, stepRunResult{err: errors.New("deploy stopped because 1 agent problem remains")})
-	if err == nil || !strings.Contains(err.Error(), "1 agent problem remains") {
+	err := d.reportFailure(&out, stepRunResult{err: errors.New("deploy stopped because 1 app problem remains")})
+	if err == nil || !strings.Contains(err.Error(), "1 app problem remains") {
 		t.Fatalf("reportFailure() error = %v, want the original deploy error", err)
 	}
 	var result struct {

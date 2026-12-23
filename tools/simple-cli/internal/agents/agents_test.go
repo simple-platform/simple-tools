@@ -249,7 +249,7 @@ func TestLoadFixtureAndPublicQueries(t *testing.T) {
 	if _, ok := a.Action("missing"); ok {
 		t.Fatal("Action(missing) unexpectedly exists")
 	}
-	if file, line, ok := a.KeyTaken("agent_support"); !ok || line < 1 || !strings.HasSuffix(file, "records/all.scl") {
+	if file, line, ok := a.KeyTaken("agent_support"); !ok || line < 1 || !strings.HasSuffix(file, "records/10_all.scl") {
 		t.Fatalf("KeyTaken() = %q, %d, %v", file, line, ok)
 	}
 	if _, _, ok := a.KeyTaken("unknown"); ok {
@@ -286,13 +286,13 @@ func TestLoadFixtureAndPublicQueries(t *testing.T) {
 	if got := a.NextSkillPosition("negative"); got != 7 {
 		t.Fatalf("negative NextSkillPosition() = %d", got)
 	}
-	if !a.HasLookup("records/all.scl", "platform_tool_process_data") || !a.HasLookup("apps/com.acme.shop/records/all.scl", "own_action_lookup") {
+	if !a.HasLookup("records/10_all.scl", "platform_tool_process_data") || !a.HasLookup("apps/com.acme.shop/records/10_all.scl", "own_action_lookup") {
 		t.Fatal("HasLookup() missed a variable")
 	}
-	if a.HasLookup("records/other.scl", "own_action_lookup") {
+	if a.HasLookup("records/10_other.scl", "own_action_lookup") {
 		t.Fatal("HasLookup() matched the wrong file")
 	}
-	if !a.HasLookup("/repo/apps/com.acme.shop/records/all.scl", "own_action_lookup") {
+	if !a.HasLookup("/repo/apps/com.acme.shop/records/10_all.scl", "own_action_lookup") {
 		t.Fatal("HasLookup() missed an absolute path")
 	}
 	if path, ok := a.StatesFile(); !ok || path != "apps/com.acme.shop/records/task-types/states.json" {
@@ -379,7 +379,7 @@ func TestLookupReportsItsToolAndSourceLine(t *testing.T) {
 	if !ok || got.AppID != PlatformAppID || got.Name != "process-data" || got.File != "apps/com.acme.shop/records/custom.scl" || got.Line != 9 {
 		t.Fatalf("Lookup() = %#v, %v", got, ok)
 	}
-	if _, ok := app.Lookup("records/other.scl", "platform_tool_process_data"); ok {
+	if _, ok := app.Lookup("records/10_other.scl", "platform_tool_process_data"); ok {
 		t.Fatal("Lookup() matched a variable from a different file")
 	}
 }
@@ -417,7 +417,7 @@ func TestCheckSkipsMalformedRecordsWithoutAgentDeclarationsAndKeepsMarkerScan(t 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			f := newMemoryFS()
-			f.put("records/other.scl", []byte(test.record))
+			f.put("records/10_other.scl", []byte(test.record))
 			if test.actionMarker {
 				f.put("actions/prepare/src/main.ts", []byte("// TODO(simple): finish this action\n"))
 			}
@@ -476,7 +476,7 @@ func TestAgentDeclarationQuickScanFindsCandidateRecords(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			f := newMemoryFS()
-			f.put("records/other.scl", []byte(test.record))
+			f.put("records/10_other.scl", []byte(test.record))
 			got, err := hasAgentDeclarationsAt(f, fixtureRepoRoot, fixtureAppID, filepath.Join(fixtureRepoRoot, "apps", fixtureAppID))
 			if err != nil {
 				t.Fatalf("agent declaration quick scan error = %v", err)
@@ -524,7 +524,7 @@ func TestCheckUsesParsedAgentRecordKinds(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			fsys := newMemoryFS()
-			fsys.put("records/case.scl", []byte(test.record))
+			fsys.put("records/10_case.scl", []byte(test.record))
 			oldParser := parseSCL
 			parseSCL = func(string) ([]byte, error) { return []byte(test.parserOutput), nil }
 			t.Cleanup(func() { parseSCL = oldParser })
@@ -916,10 +916,10 @@ func TestLoadAtAndDeclarationScanFailures(t *testing.T) {
 		}(), wantErr: "failed to list records"},
 		{name: "record read failure", fsys: func() *memoryFS {
 			f := newMemoryFS()
-			f.put("records/unrelated.scl", []byte("set customer, one {\n"))
-			f.readErr[filepath.Join(fixtureRepoRoot, "apps", fixtureAppID, "records", "unrelated.scl")] = errors.New("read denied")
+			f.put("records/10_unrelated.scl", []byte("set customer, one {\n"))
+			f.readErr[filepath.Join(fixtureRepoRoot, "apps", fixtureAppID, "records", "10_unrelated.scl")] = errors.New("read denied")
 			return f
-		}(), wantErr: "failed to read apps/com.acme.shop/records/unrelated.scl"},
+		}(), wantErr: "failed to read apps/com.acme.shop/records/10_unrelated.scl"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -939,13 +939,13 @@ func TestLoadMissingRecordsAndParserErrors(t *testing.T) {
 		wantErr string
 	}{
 		{name: "missing records is empty", fsys: newMemoryFS(), parser: func(string) ([]byte, error) { return nil, nil }},
-		{name: "parser error names file", fsys: fixtureFS(t), parser: func(string) ([]byte, error) { return nil, errors.New("refused") }, wantErr: "apps/com.acme.shop/records/all.scl"},
-		{name: "invalid parser output names file", fsys: fixtureFS(t), parser: func(string) ([]byte, error) { return []byte("{"), nil }, wantErr: "apps/com.acme.shop/records/all.scl"},
+		{name: "parser error names file", fsys: fixtureFS(t), parser: func(string) ([]byte, error) { return nil, errors.New("refused") }, wantErr: "apps/com.acme.shop/records/10_all.scl"},
+		{name: "invalid parser output names file", fsys: fixtureFS(t), parser: func(string) ([]byte, error) { return []byte("{"), nil }, wantErr: "apps/com.acme.shop/records/10_all.scl"},
 		{name: "file read error names file", fsys: func() *memoryFS {
 			f := fixtureFS(t)
-			f.readErr[filepath.Join(fixtureRepoRoot, "apps", fixtureAppID, "records/all.scl")] = errors.New("disk read failed")
+			f.readErr[filepath.Join(fixtureRepoRoot, "apps", fixtureAppID, "records/10_all.scl")] = errors.New("disk read failed")
 			return f
-		}(), parser: func(string) ([]byte, error) { return parserFixture(t), nil }, wantErr: "failed to read apps/com.acme.shop/records/all.scl"},
+		}(), parser: func(string) ([]byte, error) { return parserFixture(t), nil }, wantErr: "failed to read apps/com.acme.shop/records/10_all.scl"},
 		{name: "directory read error is wrapped", fsys: func() *memoryFS {
 			f := fixtureFS(t)
 			f.readDirErr[filepath.Join(fixtureRepoRoot, "apps", fixtureAppID, "records")] = errors.New("directory failed")
@@ -1117,8 +1117,8 @@ func TestCheckRuleCases(t *testing.T) {
 			f.put("knowledge/skill-refund-policy.md", []byte("TODO(simple): write this"))
 		}},
 		{name: "marker in record", want: "still holds a line", mutate: func(_ *App, f *memoryFS) {
-			file := filepath.Join(fixtureRepoRoot, "apps", fixtureAppID, "records/all.scl")
-			f.put("records/all.scl", append(f.files[file], []byte("TODO(simple): complete the record\n")...))
+			file := filepath.Join(fixtureRepoRoot, "apps", fixtureAppID, "records/10_all.scl")
+			f.put("records/10_all.scl", append(f.files[file], []byte("TODO(simple): complete the record\n")...))
 		}},
 		{name: "marker in shape", want: "still holds a line", mutate: func(_ *App, f *memoryFS) {
 			f.put("records/task-types/returns.json", []byte("{\n  \"input\": {},\n  \"output\": null,\n  \"note\": \"TODO(simple): finish\"\n}"))
@@ -1456,7 +1456,7 @@ func TestCheckCapturedInlineShapeRules(t *testing.T) {
 	}
 	t.Cleanup(func() { parseSCL = oldParser })
 	fsys := fixtureFS(t)
-	fsys.put("records/all.scl", []byte(capturedInlineShapeRulesSCL))
+	fsys.put("records/10_all.scl", []byte(capturedInlineShapeRulesSCL))
 	fsys.put("records/agent-link.scl", []byte("set agent_task_type, link_people {}\n"))
 	a, err := Load(fsys, fixtureRepoRoot, fixtureAppID)
 	if err != nil {
@@ -1639,8 +1639,8 @@ func TestCheckReferenceKnowledgeAndSkillClassification(t *testing.T) {
 			a := loadFixtureModel(t)
 			knowledge := &Knowledge{Key: "knowledge_return_terms", Title: "Return Terms", Body: Body{Path: test.path, Readable: true}}
 			a.Knowledge = append(a.Knowledge, knowledge)
-			a.records[knowledge.Key] = record{table: "knowledge", key: knowledge.Key, file: "apps/" + fixtureAppID + "/records/all.scl", line: 100}
-			link := &TaskTypeSkillLink{Key: "terms_link", File: "apps/" + fixtureAppID + "/records/all.scl", Line: 101, TaskTypeRef: Reference{Key: "task_type_returns", Readable: true}, KnowledgeRef: Reference{Key: knowledge.Key, Readable: true}}
+			a.records[knowledge.Key] = record{table: "knowledge", key: knowledge.Key, file: "apps/" + fixtureAppID + "/records/10_all.scl", line: 100}
+			link := &TaskTypeSkillLink{Key: "terms_link", File: "apps/" + fixtureAppID + "/records/10_all.scl", Line: 101, TaskTypeRef: Reference{Key: "task_type_returns", Readable: true}, KnowledgeRef: Reference{Key: knowledge.Key, Readable: true}}
 			f := fixtureFS(t)
 			f.put(test.path, test.body)
 			var problems []Problem
@@ -1726,9 +1726,9 @@ func TestCheckInlineStructureFindingUsesRecordLine(t *testing.T) {
 func TestCanonicalIgnoresRecordKeysFilesCommentsAndOrder(t *testing.T) {
 	left, right := loadFixtureModel(t), loadFixtureModel(t)
 	left.AgentRecords[0].File = "apps/com.acme.shop/records/71_agents.scl"
-	right.AgentRecords[0].File = "apps/com.acme.shop/records/other.scl"
+	right.AgentRecords[0].File = "apps/com.acme.shop/records/10_other.scl"
 	left.TaskTypes[0].File = "apps/com.acme.shop/records/71_agents.scl"
-	right.TaskTypes[0].File = "apps/com.acme.shop/records/other.scl"
+	right.TaskTypes[0].File = "apps/com.acme.shop/records/10_other.scl"
 	right.AgentRecords[0].Key = "human_support"
 	right.AgentRecords[0].Persona.Key = "persona_different"
 	right.AgentRecords[0].Instructions.Key = "persona_different"
@@ -1910,7 +1910,7 @@ func TestStatesFileAbsentAndCheckLoadError(t *testing.T) {
 	old := parseSCL
 	parseSCL = func(string) ([]byte, error) { return nil, errors.New("refused") }
 	t.Cleanup(func() { parseSCL = old })
-	if _, err := Check(fixtureFS(t), fixtureRepoRoot, fixtureAppID); err == nil || !strings.Contains(err.Error(), "records/all.scl") {
+	if _, err := Check(fixtureFS(t), fixtureRepoRoot, fixtureAppID); err == nil || !strings.Contains(err.Error(), "records/10_all.scl") {
 		t.Fatalf("Check() error = %v", err)
 	}
 }
@@ -1986,7 +1986,7 @@ func loadFixtureModel(t *testing.T) *App {
 func fixtureFS(t *testing.T) *memoryFS {
 	t.Helper()
 	f := newMemoryFS()
-	f.put("records/all.scl", fixtureSource(t))
+	f.put("records/10_all.scl", fixtureSource(t))
 	f.put("records/task-types/returns.json", []byte(`{"input":{},"output":{"type":"object"}}`))
 	f.put("records/task-types/states.json", []byte(`{"queued":true,"working":true,"waiting_for_user":true,"waiting_for_event":true,"completed":true,"cancelled":true,"failed":true}`))
 	f.put("knowledge/support-persona.md", []byte("# Persona\nBe useful.\n"))
