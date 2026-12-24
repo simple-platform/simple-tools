@@ -1,112 +1,19 @@
 ---
 name: scl-expressions
-description: Comprehensive guide to SCL's dynamic expression language ($var, $jq, pipelines).
+description: Writes dynamic SCL expressions using $app_record, $var, $jq, $json, and $file pipelines in records/*.scl. Use when linking records or resolving metadata IDs in .scl files.
 ---
-# SCL Expressions Skill
 
-## 1. The Expression Syntax
-SCL allows dynamic values using backtick expressions: `` `...` ``.
-Inside backticks, you can call functions and pipe data.
+# SCL expressions (`records/*.scl`)
 
-**Canonical Example:**
-```scl
-# Get ID from variable 'meta', filter with jq, and extract ID
-table_id `$var('meta') |> $jq('.tables[] | select(.name == "user") | .id')`
-```
+## Canonical documentation
 
-## 2. Variables (`var`)
-Variables define reusable data blocks. They are commonly used to store GraphQL query results for use in subsequent `set` blocks.
+Use the hosted platform docs as the primary reference (`https://simple.dev/docs/llms.txt` lists every page):
 
-**Syntax:**
-```scl
-var my_variable_name {
-  # A. GraphQL Query
-  query ```
-  query {
-    tables: dev_simple_system__tables { id name }
-  }
-  ```
+- **SCL Expressions and App Records (full function table, `var` blocks, `jq` idioms, system record catalog):** `https://simple.dev/docs/get-started/architecture/data-layer/expressions-and-records/`
 
-  # B. Static JSON
-  value ```
-  {
-    "api_key": "12345",
-    "retries": 3
-  }
-  ```
-}
-```
+## Decision rules
 
-## 3. Function Reference
-
-### `$var(name)`
-*   **Purpose:** Retrieves the value of a named variable defined earlier in the file.
-*   **Returns:** JSON Object (result of query) or Value.
-*   **Example:** `$var('metadata')`
-
-### `$jq(filter)`
-*   **Purpose:** Transforms JSON input using a [jq](https://jqlang.github.io/jq/) filter string.
-*   **Common Patterns:**
-    *   `.field`: Access property.
-    *   `.[]`: Iterate array.
-    *   `select(.x == "y")`: Filter array items.
-    *   `map(.id)`: Transform array.
-    *   `.users[0].id`: Deep access.
-*   **Example:** `$jq('.tables[] | select(.name == "order") | .id')`
-
-### `$json()`
-*   **Purpose:** Parses a string into a JSON object. Useful when setting configuration fields that expect `:json` type.
-*   **Example:**
-    ```scl
-    operations `["insert", "update"] |> $json()`
-    ```
-
-### `$file(path)`
-*   **Purpose:** Reads the contents of a file relative to the app root.
-*   **Common Use:** Loading scripts for Record Behaviors.
-*   **Example:** `$file('scripts/record-behaviors/user.js')`
-
-### `$env(key)`
-*   **Purpose:** Accessing environment variables (e.g., API Keys).
-*   **Example:** `$env('STRIPE_SECRET_KEY')`
-
-### `$encode_image(path)`
-*   **Purpose:** Loads an image file as a Base64 Data URI.
-*   **Example:** `$encode_image('assets/logo.png')`
-
-## 4. Common Patterns
-
-### Pattern A: Dynamic ID Lookup
-When creating `metadata`, `logic`, or `binding` records, you need the UUIDs of tables/fields.
-
-```scl
-# 1. Fetch Metadata
-var meta {
-  query ```
-  query {
-    tables: dev_simple_system__tables(where: { application_id: {_eq: "com.acme.app"} }) {
-      id name
-    }
-  }
-  ```
-}
-
-# 2. Use ID
-set dev_simple_system.record_behavior, user_behavior {
-  # dynamic lookup
-  table_id `$var('meta') |> $jq('.tables[] | select(.name == "user") | .id')`
-}
-```
-
-### Pattern B: Injection
-Injecting configuration into a JSON field.
-
-```scl
-var config {
-  value `{ "theme": "dark", "notifications": true }`
-}
-
-set dev_simple_system.setting, app_config {
-  value `$var('config') |> $json()`
-}
-```
+1. **Same-app provisioned records -> use `` `$app_record('<logical_key>')` ``:** Whenever a target record (`trigger`, `logic`, `space`, `custom_view`, or seed row) was created by an earlier `set` block in the same app, reference it directly with `` `$app_record('key')` `` instead of writing a verbose `var` query. Ensure file numbering (`10_...`, `20_...`, `30_...`) orders dependencies first.
+2. **System metadata (`table`, `table_field`, cross-app tables) -> use `var` + `$jq`:** Query `dev_simple_system__tables` (always filtering by `application_id` AND `name` so cross-app collisions are impossible) inside `var meta { query ``` ... ``` }` and extract the ID via `` `$var('meta') |> $jq('.tables[] | select(.name == "order") | .id')` ``.
+3. **Structured JSON fields -> pipe through `$json()`:** Put multiline JSON (schedules, view presets, Space CSP `permissions`) inside `var <name> { value ``` ... ``` }` and assign with `` `$var('<name>') |> $json()` ``.
+4. **External scripts & assets -> use `$file()` / `$encode_image()`:** Paths are relative to `apps/<app>/` (for example ``script `$file('scripts/record-behaviors/order.js')` ``).

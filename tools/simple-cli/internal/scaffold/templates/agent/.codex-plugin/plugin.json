@@ -1,0 +1,8 @@
+{
+  "name": "platform",
+  "description": "Public skills for building Simple Platform applications: SCL data modeling, GraphQL queries, Actions, Record Behaviors, Spaces, UI Kit design, Agents, CLI workflows, and testing.",
+  "author": {
+    "name": "Simple Platform"
+  },
+  "skills": "./skills/"
+}

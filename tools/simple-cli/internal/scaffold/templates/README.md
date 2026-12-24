@@ -1,80 +1,49 @@
 # {{.ProjectName}}
 
-A Simple Platform monorepo.
+A Simple Platform application workspace.
 
-## Directory Structure
+## Structure
 
 ```
 {{.ProjectName}}/
-├── .simple/context/  # Platform documentation & AI context
-├── apps/             # Application packages
-├── AGENTS.md         # AI coding standards & guides
+├── apps/                   # Application packages (tables.scl, records/, actions/, spaces/, knowledge/)
+├── architecture_history/   # Project-level architecture plans & dated decision logs (create on first design)
+├── AGENTS.md               # Workspace rules and commands for engineers and agents
 └── README.md
 ```
 
-## Commands
+## Common commands
 
-| Command                                                            | Description                          |
-| :----------------------------------------------------------------- | :----------------------------------- |
-| `simple new app <app> <name>`                                      | Create a new application             |
-| `simple new action <app> <name> --lang ts\|rust`                   | Scaffold a new Action                |
-| `simple new agent <app> <name> "<Display name>"`                   | Create an agent and persona          |
-| `simple new task-type <app> <name> "<Plural name>" [--no-agent]`   | Create a kind of work                |
-| `simple new tool <app> <name> [--task-type <type>]`                | Set up a tool and optionally link it |
-| `simple new skill <app> <name> ["<Title>"] --task-type <type>`     | Add a skill to a kind of work        |
-| `simple new knowledge <app> <name> ["<Title>"] --task-type <type>` | Add reference knowledge              |
-| `simple build <app>`                                               | Build all Actions in an app          |
-| `simple lint [target]`                                             | Lint the workspace or a target       |
-| `simple deploy <app>`                                              | Deploy application (Schema + Logic)  |
+| Command                                                            | Purpose                             |
+| ------------------------------------------------------------------ | ----------------------------------- |
+| `simple new app <app> <name>`                                      | Create an application               |
+| `simple new action <app> <name> --lang ts\|rust`                   | Scaffold an Action                  |
+| `simple new space <app> <name> "<Display name>"`                   | Scaffold a React Space              |
+| `simple new agent <app> <name> "<Display name>"`                   | Create an agent and persona         |
+| `simple new task-type <app> <name> "<Plural name>" [--no-agent]`   | Create a task type                  |
+| `simple new tool <app> <name> [--task-type <type>]`                | Set up a tool                       |
+| `simple new skill <app> <name> ["<Title>"] --task-type <type>`     | Add a task-type skill               |
+| `simple new knowledge <app> <name> ["<Title>"] --task-type <type>` | Add runtime reference knowledge     |
+| `simple build <app>`                                               | Build actions and spaces            |
+| `simple test <app>`                                                | Run action and behavior tests       |
+| `simple lint [target]`                                             | Lint actions and check `.scl` files |
+| `simple deploy apps/<app> --env <env>`                             | Deploy schema, logic, and spaces    |
 
-## Getting Started
-
-### 1. Create a New App
-
-Scaffold a new application package:
+## Quick start
 
 ```bash
-simple new app com.mycompany.crm CRM
+simple new app com.mycompany.crm "CRM"
 ```
 
-This creates the app structure in `apps/com.mycompany.crm` with a default `app.scl`.
-
-### 2. Define Schema
-
-Edit `apps/com.mycompany.crm/tables.scl` to define your data model:
-
-```scl
-table contact {
-  required name, :string
-  required email, :string
-}
-```
-
-### 3. Add Logic (Optional)
-
-Create a server-side action, in TypeScript or in Rust:
-
-```bash
-simple new action com.mycompany.crm import-contacts --lang ts --scope mycompany
-simple new action com.mycompany.crm import-contacts --lang rust
-```
-
-### 4. Deploy
-
-Deploy your changes to the active environment:
-
-```bash
-simple deploy com.mycompany.crm
-```
+Edit `apps/com.mycompany.crm/tables.scl`, optionally scaffold an action or space, then run `simple test` and `simple deploy`.
 
 ## Documentation
 
-- **AI Agents:** See [AGENTS.md](./AGENTS.md) for detailed coding rules.
-- **Platform Ref:** See `.simple/context/` for SCL grammar, SDK reference, and more.
-- **Agent Guidance:** See `.simple/context/13-agents.md`, `.agent/workflows/create-agent.md`, and `.agent/skills/build-agents/SKILL.md` for command options and steps.
+- **Platform & API docs:** [simple.dev/docs](https://simple.dev/docs)
+- **Workspace rules:** [AGENTS.md](./AGENTS.md)
+- **Architecture & decision history:** Record project and app architectural decisions, invariants, and gotchas in `architecture_history/<project-or-app>.md`.
+- **Public agent skills:** Install the `platform` plugin from [`simple-platform/simple-tools`](https://github.com/simple-platform/simple-tools) and enable marketplace auto-update in Claude Code / Codex (or run `npx skills update` / `simple docs update` for `.agents/skills/` harnesses).
 
-## Git Checks
+## Git checks
 
-The Git hooks check staged files before a commit, validate commit messages, and check the whole workspace before a push. Checkout, merge, and rewrite hooks also scan the whole tree. The supply-chain guard blocks hidden code after long whitespace runs and package install scripts; the pre-push hook also runs `simple lint`.
-
-Never bypass a check with `--no-verify`. If the guard names a source file, restore a trusted version; if it names an install script, remove it unless the guard has an explicit reviewed exception. Fix ESLint or `simple lint` findings and stage the corrected files. Use commit messages such as `feat(com.acme.demo): add a greeting action`; keep the subject lower-case, at most 72 characters, and without a final period. If `node`, `npx`, or `simple` is unavailable, enter the development environment with `devbox shell` before running Git.
+Git hooks validate staged files, commit messages (Conventional Commits, <= 72 chars, lowercase subject, no period), and run `simple lint` before push. Never bypass hooks with `--no-verify`. Enter `devbox shell` if `node`, `npx`, or `simple` is not on your `PATH`.

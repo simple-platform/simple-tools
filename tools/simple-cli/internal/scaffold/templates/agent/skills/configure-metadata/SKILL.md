@@ -1,108 +1,21 @@
 ---
 name: configure-metadata
-description: Guide to polishing the User Interface (Display Names, Ordering, Visibility).
+description: Configures table and field display metadata, ordering, labels, visibility, and cross-app relationships in Simple apps. Use when polishing table and form UI metadata.
 ---
-# Configure Metadata Skill
 
-## 1. Introduction
-By default, the Platform generates UI labels from your SCL identifiers:
-*   `table user` -> "Users"
-*   `field first_name` -> "First Name"
+# Configure metadata
 
-Use **Metadata Records** in `records/100_metadata.scl` to override these defaults, reorder fields, or hide technical columns.
+## Canonical documentation
 
-## 2. Prerequisites
-You MUST define a `var` to look up Table and Field IDs, as they are required for all configuration records.
+Use the hosted platform docs as the primary reference (`https://simple.dev/docs/llms.txt` lists every page):
 
-```scl
-var meta {
-  query ```
-  query {
-    tables: dev_simple_system__tables(where: { ... }) {
-      id name
-      fields { id name }
-    }
-  }
-  ```
-}
-```
+- **Table Configuration suite (display, fields, reference filters, relationships):** `https://simple.dev/docs/features/table-configuration/`
+- **SCL Expressions & Metadata Records (`100_metadata.scl`):** `https://simple.dev/docs/get-started/architecture/data-layer/expressions-and-records/`
 
-## 3. Table Configuration
-Customize how a Table appears in the navigation.
+## Workflow & guardrails
 
-```scl
-set dev_simple_system.table, order_config {
-  # 1. Target ID
-  id `$var('meta') |> $jq('.tables[] | select(.name == "order") | .id')`
-
-  # 2. UI Properties
-  display_name "Sales Orders"
-  description "Manage customer purchase orders"
-  icon "shopping-cart"      # Feather Icon name
-  hidden false              # Set true to hide from nav
-}
-```
-
-## 4. Field Configuration
-Customize how a Field appears in Forms and Lists.
-
-```scl
-set dev_simple_system.table_field, order_total_config {
-  # 1. Target ID
-  id `$var('meta') |> $jq('.tables[] | select(.name == "order") | .fields[] | select(.name == "total") | .id')`
-
-  # 2. UI Properties
-  display_name "Grand Total"
-  help_text "Includes tax and shipping"
-  
-  # 3. Positioning (Lower = Higher in form)
-  position 10 
-  
-  # 4. Visibility rules
-  hidden false
-  readonly true  # Note: Use Behaviors for conditional readonly logic; this sets a static readonly state.
-}
-```
-
-## 5. Seed Data & Settings
-Populate default data and application configuration (`10_seed_data.scl`).
-
-### App Data
-```scl
-set lead_status, status_new {
-  label "New Lead"
-}
-```
-
-### App Settings
-```scl
-set dev_simple_system.setting, api_key {
-  name "external.api.key"
-  display_name "External API Key"
-  secret_value "sk_test_12345" # Encrypted at rest
-}
-```
-
-## 6. Cross-App Relationships
-Link your table to a table in *another* application (`records/30_links.scl`).
-
-```scl
-set dev_simple_system.table_relationship, link_customers_to_orders {
-  name "orders"
-  display_name "Customer Orders"
-  kind has          # 'has' or 'belongs'
-  cardinality many  # 'one' or 'many'
-
-  # Source = My Table (e.g., Customer in CRM)
-  source_table_id `$var('meta') |> $jq('.source_table[0].id')`
-  
-  # Target = External Table (e.g., Order in Sales)
-  target_table_id `$var('meta') |> $jq('.target_table[0].id')`
-  
-  # Target Field = Foreign Key on External Table
-  target_field_id `$var('meta') |> $jq('.target_table[0].fields[0].id')`
-}
-```
-
-## 7. View Configuration (Custom Views)
-See the `create-view` skill for configuring list layouts and dashboards.
+1. **Override only what differs from defaults:** Simple automatically humanizes `snake_case` table and field names (`sales_order` -> `"Sales Orders"`, `first_name` -> `"First Name"`). Add `dev_simple_system.table` or `dev_simple_system.table_field` records in `records/100_metadata.scl` only when overriding labels, icons, `position`, `help_text`, `hidden`, `readonly`, or reference filters.
+2. **Never hardcode database IDs:** Query `dev_simple_system__tables` (scoped by `application_id`) in a `var meta { query ... }` block and resolve IDs via `` `$var('meta') |> $jq('...')` ``.
+3. **Static vs. dynamic visibility/read-only:** `hidden` and `readonly` on `table_field` apply unconditionally. Use a Record Behavior (`$form('field').visible(...)` / `.editable(...)`) when visibility depends on record state or user context.
+4. **Cross-app inverse relationships:** Because external apps own their own `tables.scl`, register cross-app `has :many` / `has :one` links in `records/30_links.scl` via `set dev_simple_system.table_relationship, <key>` (`source_table_id`, `target_table_id`, `target_field_id`).
+5. **Verify:** Run `simple lint <app>` to confirm `.scl` syntax and check for duplicate logical keys.

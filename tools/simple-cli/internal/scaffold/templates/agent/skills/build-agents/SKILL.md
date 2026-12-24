@@ -1,6 +1,6 @@
 ---
 name: build-agents
-description: Guide the design and setup of agents, their tools, and kinds of work.
+description: Designs and configures Simple AI agents, tool bindings, and task types in SCL. Use when adding or modifying an application agent.
 ---
 
 # Build Agents Skill
@@ -13,52 +13,50 @@ Create agents that take work off people's hands and leave people with the final 
 
 ## When To Use
 
-Use this when a developer asks to create an agent, add a kind of work, or describe an agent in conversation. Follow `workflows/create-agent.md` for the commands.
+Use this when a developer asks to create an agent, add a kind of work, or describe an agent in conversation. Use the hosted agent docs as the primary reference (`https://simple.dev/docs/llms.txt` lists every page):
+
+- `https://simple.dev/docs/features/agents/authoring-and-build-checks/`
+- `https://simple.dev/docs/features/agents/cookbook/`
+- `https://simple.dev/docs/features/agents/task-life-cycle/`
 
 ## Required Context
 
-Know the app, the person whose work is being improved, the desired outcome, the decisions that need a person, and the facts the agent must have. Read the app's data model to name the right tables and fields. Use the CLI reference for command flags.
+Know the app, the person whose work is being improved, the desired outcome, the decisions that need a person, and the facts the agent must have. Read `apps/<app>/tables.scl` to name exact tables and fields, and consult `cli.md` (`https://simple.dev/docs/get-started/architecture/logic-layer/cli/`) for command flags.
 
 ## Procedure
 
 1. Start with the person's goal. Identify what the agent can safely finish and which judgment needs a person.
-2. Create the agent and its kind of work with `simple new agent` and `simple new task-type`. For work only people do, create the kind of work with `--no-agent`. Do not write records or file skeletons by hand.
-3. Complete the generated persona, playbook, and shape file. Replace every `TODO(simple):` line. The playbook file is `knowledge/playbook-<kind-of-work>.md`.
-4. Make a fact list from the playbook. Each fact the agent must reason about or report needs a tool that supplies it. The agent must not compare state from memory or count by reading.
-5. For simple reads, link `introspect-data` and `process-data` together and name the tables and fields to narrow by. Add a custom tool only when these tools are not enough. For interval work, provide a tool that reports changes since the prior turn.
-6. Give the kind of work only the tools it needs. Think twice before linking `mutate-data`; prefer a focused action for one change or a person to make it.
-7. Add a skill for a longer procedure and a tool lesson for each tool. Keep the generated `Slug:` line. Both use the eight required sections in order. Write them in business words, without scripts, queries, or code.
-8. Add reference knowledge when the agent needs plain written material, such as a list of terms or standing answers. Create it with `simple new knowledge <app> <name> "<Title>" --task-type <task-type-name>`. It has no required sections. Use a skill for instructions on how to work; use reference knowledge for material the agent reads.
-9. Run `simple build <app>`. Fix each listed marker or structure problem, then build again. A linked body is checked as a skill only when its file starts with `skill-` or has a `Slug:` line. The file name and slug must agree; a `skill-` file without a `Slug:` line is a problem. Tool lessons always get the full skill check. Other linked bodies are reference knowledge and need only non-empty, valid text. Deploy only after the build is clear.
-10. When the developer describes the agent in conversation, run the commands and draft its persona and playbook from that description. Ask the developer to decide only things that require their judgment.
+2. Create the agent and its kind of work with `simple new agent` and `simple new task-type` (`--no-agent` for people-only work). Never write `70_agent_knowledge.scl`–`72_agent_links.scl` or file skeletons by hand.
+3. Complete the generated persona (`Role`, `Communication Style`), playbook (`Collaboration`, `Domain Boundaries`, `Completion Voice` in `knowledge/playbook-<kind-of-work>.md`), and shape file (`records/task-types/<name>.json`). Replace every `TODO(simple):` line.
+4. Make a fact list from the playbook. Every fact the agent reasons about or counts must come from a linked tool—never from memory or row-by-row prose reading.
+5. For bounded table reads, link `introspect-data` and `process-data` together and name the tables and filter fields in the playbook. For `--every` interval tasks, link a tool that queries changes since the prior turn's watermark.
+6. Keep tool grants minimal. Prefer a focused `@tool` Action (or human confirmation) over broad `mutate-data` access.
+7. Add a skill (`simple new skill`) for multi-step procedures and a tool lesson (`simple new tool`) for each custom tool. Both require the generated `Slug:` line and all eight sections in order, written in business prose with zero scripts, GraphQL queries, or code.
+8. Add free-form reference knowledge (`simple new knowledge`) for standing terms or policies the agent reads.
+9. Run `simple build <app>` (and `simple lint`) and resolve every `<file>:<line>: <rule>` or `TODO(simple):` finding before deploying.
 
 ## Good Examples
 
-- Give return work order lookup and order-field reads. Name the `orders` table and the fields that identify the order and determine its return status in the playbook.
-- Ask a person to decide a policy exception. Show the person the order facts, the customer's request, what is missing or unusual, and the specific decision needed.
-- Store return terms and standing answers as reference knowledge. Give the kind of work a policy skill when it needs steps for applying the policy.
-- Create people-only work with `--no-agent`. It has a shape and states, but no agent, playbook, or carried links.
-- Give interval work a tool that reports what changed since its last turn.
+- Give return work order lookup and order-field reads, naming the `orders` table and status fields in the playbook.
+- Escalate policy exceptions to a person with the order facts, customer request, discrepancy, and exact decision needed.
+- Store return terms as reference knowledge and multi-step approval procedures as an 8-section skill.
+- Create human-only queues with `--no-agent` (shape and states only, no agent or playbook links).
 
 ## Bad Examples And Why
 
-- Let the agent decide from what it remembers about an earlier task. Memory is not a source of current facts.
-- Link a broad write tool to every kind of work. Each kind should have only the tools it needs, and one-purpose actions are safer for changes.
-- Ask an agent to count records by reading them. A tool must return the needed count.
-- Put a script, query, or code in a playbook or skill. These files explain business steps in words.
-- Make an agent guess at a decision that belongs to a person. State what it can complete and what it must ask.
+- Letting the agent infer current state from memory instead of calling a tool.
+- Linking `mutate-data` broadly when a single-purpose Action is safer.
+- Asking an agent to count records in prose rather than returning an aggregate from a tool.
+- Putting GraphQL queries, scripts, or code inside a playbook, skill, or tool lesson.
 
 ## Error Recovery
 
-If a command refuses, read its reason and provide the missing app, agent, kind of work, display name, or tool. A rerun does not duplicate records. If `simple build` reports a `TODO(simple):` line, replace it. For a wiring or structure problem, correct the named file and line, then build again. Do not work around a missing fact by guessing.
+If a CLI command refuses an argument, read its message and supply the missing app, agent, display name, or tool (reruns are idempotent). Fix every `TODO(simple):` marker or wiring issue reported by `simple build <app>` and rebuild until clean.
 
 ## Completion Checklist
 
-- The persona has the display name as its title, then `Role` and `Communication Style`.
-- Agent-owned work has a playbook with `Collaboration`, `Domain Boundaries`, and `Completion Voice`. It says which tool supplies each needed fact.
-- People-only work was created with `--no-agent` and has no agent, playbook, or carried links.
-- The shape file defines the handed-in input and fixed output. Its `input` may be left out, set to `null` or `true`, set to `{}`, or be an object with `"type": "object"`; other values fail. Its `output` may be left out for any answer or be an object with `"type": "object"`; `null` means free input or any answer.
-- Every fact comes from an available tool, and each kind of work has only the tools it needs.
-- Each tool lesson and skill has the eight sections in order and retains its generated `Slug:` line.
-- Reference knowledge contains useful written material without a required section layout.
-- The app build reports no remaining markers or agent problems.
+- Persona uses the display name as `#` title followed by `Role` and `Communication Style`.
+- Playbook has no `#` title and includes `Collaboration`, `Domain Boundaries`, and `Completion Voice`, naming the tool for every fact.
+- Shape JSON follows `authoring-and-build-checks.md` (`_metadata` is never declared in `input`), and `states.json` maps all seven required states.
+- Every skill and tool lesson keeps its `Slug:` line and all eight ordered sections.
+- `simple build <app>` and `simple lint` report zero markers or wiring errors.

@@ -1,0 +1,17 @@
+{
+  "name": "simple-tools",
+  "plugins": [
+    {
+      "name": "platform",
+      "source": {
+        "source": "local",
+        "path": "./tools/simple-cli/internal/scaffold/templates/agent"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Development"
+    }
+  ]
+}

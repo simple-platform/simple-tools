@@ -47,7 +47,6 @@ shadcn/Radix components are not implicitly public Space imports.
 
 Record Space tabs use a transparent, horizontally scrolling line strip with a
 2px primary-action underline, square edges, sm/medium text, and md control height.
-The host implementation is `simple/apps/platform_web/components/record-page/record-space-tab-list.tsx`.
 Use host tab APIs (`simple.ui.tabs.set`) for both Record Spaces and Standalone
 Spaces that want host-owned `?tab=` URL/history tabs. Only fall back to
 `.space-tabs` from `assets/space-tabs.css` for inner sub-tabs inside a panel or
@@ -71,14 +70,11 @@ Use selected foreground/background pairs for statuses. Charts use accent tokens;
 status color should express status, never decoration. Host fonts follow an
 approved loading path; ordinary Spaces do not need new font CSP permissions.
 
-## Where to verify in a platform checkout
+## Where to verify
 
-- `simple-sdks/sdks/space-ui/src/react/index.ts`, `src/contracts/`, `theme.css`.
-- `simple-sdks/sdks/ts/src/space/{core,record,ui,tabs,navigation,theme}.ts`.
-- `simple-sdks/architecture_history/space-sdk.md` (latest decisions).
-- `simple/architecture_history/{platform-theme-token-contract,record-space-tabs,record-form,space-views}.md`.
-- `simple-apps/apps/dev.simple.ui_fixtures/spaces/` and its `docs/kb/`.
+- Hosted platform docs: [Spaces](https://simple.dev/docs/features/spaces/), [Space UI Kit](https://simple.dev/docs/features/ui-kit/), and [Branding & Theme](https://simple.dev/docs/features/branding/theme/).
+- Installed package declarations in `@simpleplatform/sdk/space` and `@simpleplatform/ui-kit`.
+- Public SDK repository: `simple-platform/simple-sdks` (`sdks/space-ui/` and `sdks/ts/src/space/`).
 
-In a customer repo, use installed package declarations, bundled context, and
-platform documentation instead. Missing capability is a visible unavailable
-state, not an invitation to reproduce the host implementation.
+Missing capability is a visible unavailable state, not an invitation to
+reproduce the host implementation.

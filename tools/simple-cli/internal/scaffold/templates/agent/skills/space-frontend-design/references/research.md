@@ -64,7 +64,7 @@ first viewport. Correct tokens and components did not make that composition good
 | Start with the work        | Specify the user's decision, real content, dominant region, first viewport and interaction before coding. Compare plausible compositions for substantial new work.                          |
 | Give content visual weight | Use deliberate proportions and type roles; quiet supporting context; compact filters; inspect combined spacing. A queue/detail workspace and a dependency view need different compositions. |
 | Make richness useful       | Use real relationships, business details and connected screens. Choose complementary analytical questions; do not fill chart slots with the same breakdown.                                 |
-| Keep identity stable       | Reuse tenant theme/fonts and organization components while varying composition. Record the app's chosen visual contract in its existing KB.                                                 |
+| Keep identity stable       | Reuse tenant theme/fonts and organization components while varying composition. Record the app's chosen visual contract in `architecture_history/`.                                                 |
 | Reuse component states     | Inspect installed and shared component variants before building local controls; reuse a fit and add only missing behavior.                                                                   |
 | Evaluate the actual result | Critique rendered hierarchy, composition, craft, domain specificity and continuity. Functional success alone does not finish a design. Check mobile states and interactions too.            |
 
@@ -99,4 +99,4 @@ discovery; it was not evidence of a vendor frontend aesthetic skill.
 
 Independent CRM and incident-workspace composition trials
 exercise the revised skill; their observations and integration limits belong in
-the fixture app KB. Two trials cannot establish reliable quality across all apps.
+the repo's `architecture_history/`. Two trials cannot establish reliable quality across all apps.

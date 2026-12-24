@@ -1,56 +1,22 @@
 ---
 name: app-versioning
-description: Guide to managing application versions and deployment releases.
+description: Manages Simple application SemVer versions, environment promotion, and safe two-phase schema cleanup. Use when versioning an app, promoting dev/staging/prod, or dropping deprecated fields.
 ---
-# App Versioning Skill
 
-## 1. The Versioning Strategy
-Simple Platform uses **Semantic Versioning (SemVer)**: `MAJOR.MINOR.PATCH` (e.g., `1.0.0`, `2.1.5`).
+# App versioning and promotion
 
-*   **MAJOR:** Breaking changes (e.g., changing a data type, removing a field).
-*   **MINOR:** New features (backward compatible) (e.g., new table, new field).
-*   **Pre-Release:** `MAJOR.MINOR.PATCH-ENV.COUNTER` (e.g., `1.1.0-dev.1`, `1.1.0-staging.5`).
+## Canonical documentation
 
-## 2. Defining Version in SCL
-The source of truth is `apps/<app>/app.scl`.
+Use the hosted platform docs as the primary reference (`https://simple.dev/docs/llms.txt` lists every page):
 
-```scl
-id com.mycompany.crm
-version 1.2.0  # <--- THIS LINE
-display_name "CRM"
-```
+- **Testing, Versioning, and Deployments:** `https://simple.dev/docs/get-started/architecture/logic-layer/testing-and-deployments/`
+- **Simple CLI (`deploy`, `install`, `cleanup`):** `https://simple.dev/docs/get-started/architecture/logic-layer/cli/`
 
-## 3. Deploying with Version Bumps
-The CLI manages versions automatically based on the target environment (`--env`).
+## Workflow and guardrails
 
-### A. Starting a New Cycle (Prod -> Dev)
-When you have a stable version (e.g., `1.0.0`) and start new work, you **MUST** provide `--bump`.
-```bash
-# Start work on next patch
-simple deploy com.mycompany.crm --env dev --bump patch
-# Result: 1.0.1-dev.1
-```
-
-### B. Iterating (Dev -> Dev)
-When iterating in a non-prod environment, the CLI **auto-increments** the counter. No flag needed.
-```bash
-simple deploy com.mycompany.crm --env dev
-# Result: 1.0.1-dev.2 -> 1.0.1-dev.3
-```
-
-### C. Promoting (Dev -> Staging -> Prod)
-Moving between environments handles the suffixes automatically.
-```bash
-# Promote to Staging
-simple deploy com.mycompany.crm --env staging
-# Result: 1.0.1-staging.1
-
-# Release to Prod
-simple deploy com.mycompany.crm --env prod
-# Result: 1.0.1 (Stable)
-```
-
-## 4. Best Practices
-1.  **Always Forward:** Versions must strictly increase. There is **NO** concept of rollback.
-2.  **Forward Rollback:** To revert a bad deployment, revert the code in git and deploy a **new higher version**.
-3.  **Sync:** Ensure `app.scl` is committed to git after a deployment, as the CLI updates it.
+1. **Source of truth:** `apps/<app>/app.scl` holds `version MAJOR.MINOR.PATCH`.
+2. **Start a cycle after a stable release (`prod` -> `dev`):** Pass `--bump patch|minor|major` explicitly (`simple deploy apps/<app> --env dev --bump patch` produces `1.0.1-dev.1`).
+3. **Iterate & promote:** Subsequent `dev` deploys auto-increment `-dev.N`; deploying to `staging` produces `1.0.1-staging.1`; deploying to `prod` strips the suffix (`1.0.1`).
+4. **Preview first:** Run `simple deploy apps/<app> --env <env> --dry-run` before publishing to inspect the next version and uploaded file list without modifying `app.scl`.
+5. **Forward-only history:** Never decrement `version`. Revert faulty code in Git and deploy a new higher version, then commit the updated `app.scl`.
+6. **Two-phase column/table removal:** `simple install` refuses destructive drops. Deprecate a column as `optional` (stop reading/writing it; never rename a live column to simulate deprecation) for at least one release before removing it from `tables.scl` and running `simple cleanup <app> --env <env> --field <table>.<field>`.

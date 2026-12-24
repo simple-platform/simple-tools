@@ -1,79 +1,27 @@
 ---
 name: create-view
-description: Configure platform Custom Views, collection presets, record Spaces, and trigger-backed View Actions.
+description: Configures Custom Views, collection presets, record Spaces, and trigger-backed View Actions in Simple apps. Use when creating or editing table views or view actions.
 ---
 
 # Create a view
 
-Use platform configuration before adding a Space. Read
-[Custom Views](https://simple.dev/docs/features/custom-views/#configure-table-view-presets) for supported preset
-schemas and [View Actions](https://simple.dev/docs/features/view-actions/#where-actions-appear) for
-placement and invocation context. Inspect existing metadata and installed package
-exports; a source-only component is not automatically available in customer apps.
+## Canonical documentation
 
-## Configuration records
+Use the hosted platform docs as the primary reference (`https://simple.dev/docs/llms.txt` lists every page):
 
-For a target table, there is one Custom View per `(target_table, type)`; update
-its existing record rather than creating competing list/record configurations.
-Resolve table IDs by application and exact name. `priority` defaults to 100;
-`is_active` defaults to true. Follow the app's metadata query pattern:
+- **Custom Views & preset schemas:** `https://simple.dev/docs/features/custom-views/#configure-table-view-presets`
+- **View Actions & button wiring:** `https://simple.dev/docs/features/view-actions/#configure-an-action-button`
+- **SCL `custom_view` & `$json()` records:** `https://simple.dev/docs/get-started/architecture/data-layer/expressions-and-records/`
 
-```scl
-# meta must contain the intended application's table metadata.
-set dev_simple_system.custom_view, order_list {
-  display_name "Orders"
-  type list
-  target_table_id `$var('meta') |> $jq('.tables[] | select(.name == "order") | .id')`
-}
-```
+## Workflow & guardrails
 
-Store collection presets under `customization.views`, with unique preset IDs and
-a valid `defaultPresetId`. The envelope uses `version: 1`. Preset filters require
-native `RecordWhere`; shorthand and predicate-tree filters are rejected without
-conversion. Tile layouts also use `version: 1`.
-Use real logical fields and public preset validators where available. Tile
-presentations are `standard`, `media`, or `message`.
-For the complete SCL example, including the `var` block and `$json()` assignment
-to `customization`, see `.simple/context/09-custom-views.md`.
-A minimal list tile config for a declared `number` field is:
-
-```json
-{ "tile": { "version": 1, "presentation": "standard", "titleFieldName": "number" } }
-```
-
-Presets configure fields/filters/order, not record arrays or per-tile CSS.
-Board lanes require an enum field. Platform routes support table/list/board/inbox;
-Spaces can use the managed collection exports supported by their installed UI Kit
-and host. Standalone condition editors and Inbox are platform-only.
-
-For a record Space, bind `type record` and `space_id` to the app's Space record,
-then follow [Record Space Builder](../record-space-builder/SKILL.md). Host tabs,
-header actions, managed forms, and record sessions have distinct ownership.
-
-## View Actions
-
-Scaffold the Action with the CLI. For a UI button, declare a bare trigger and
-`logic_trigger` in SCL; use the [button wiring recipe](https://simple.dev/docs/features/view-actions/#configure-an-action-button).
-Do not add an unrelated DB event, schedule, webhook, or invented `type manual`.
-Then link the button to the existing Custom View and trigger. The following
-example uses previously declared logical keys:
-
-```scl
-set dev_simple_system.view_action, approve_order_button {
-  name "approve-order"
-  label "Approve order"
-  icon "check-circle"
-  type primary
-  position 10
-  custom_view_id `$app_record('order_list')`
-  trigger_id `$app_record('approve_order_trigger')`
-}
-```
-
-Types are `primary`, `secondary`, `destructive`, `outline`; icon names use the
-platform's Lucide identifiers. Position must be unique within the Custom View.
-A collection action receives table/view context, **not selected record IDs**.
-Dashboard View Actions are not currently rendered. A Record Space supplies
-its main buttons through the SDK header actions instead of persisted View Actions.
-Treat visibility as UI configuration, never proof of authorization. Verify the
-Action's actual input contract and server refusal behavior before exposing it.
+1. **Configure before coding a Space:** Prefer declarative `dev_simple_system.custom_view` presets (`table`, `list`, `board`, `inbox`) before building a custom React Space.
+2. **One Custom View per `(target_table, type)`:** Update the table's existing `list` or `record` `custom_view` rather than registering competing views.
+3. **Collection presets (`customization.views`):**
+   - Envelope and tile configs both require `"version": 1`, unique preset IDs, a valid `defaultPresetId`, and supported tile presentations such as `"presentation": "standard"`.
+   - Preset `filter` must use native GraphQL `RecordWhere` syntax (for example `{"status": {"_eq": "open"}}`); shorthand or predicate-tree objects are rejected.
+   - `board` lanes require an `:enum` field. `inbox` presets work on platform collection routes only (not inside Spaces).
+4. **Record Spaces:** Set `type record` and `space_id` (`$app_record('<space_key>')`) on `custom_view`, then follow `record-space-builder`.
+5. **View Actions (`dev_simple_system.view_action`):**
+   - Scaffold the Action with `simple new action`, register a bare `dev_simple_system.trigger` (never invent `type manual`), bind via `logic_trigger`, and attach `view_action` (`type` in `primary | secondary | outline | destructive`, unique `position` per view).
+   - **Critical limitation:** Collection View Actions receive table/view context only — **never** selected row IDs. Dashboard views do not render persisted View Actions, and active Record Spaces replace header View Actions when `simple.ui.header.actions.set()` is called.

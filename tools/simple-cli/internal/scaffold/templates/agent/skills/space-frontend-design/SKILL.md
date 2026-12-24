@@ -1,6 +1,6 @@
 ---
 name: space-frontend-design
-description: Design and refine Simple Space frontends with intentional composition, tenant branding, managed record workflows, rich data views, and responsive visual QA. Use for standalone Spaces, Record Spaces, and Space UI fixtures.
+description: Designs and reviews Simple Space frontends using tenant branding tokens, managed record workflows, data views, and responsive layout checks. Use for standalone Spaces, Record Spaces, and Space UI fixtures.
 ---
 
 # Simple Space frontend design
@@ -13,10 +13,9 @@ can be expressive through its information and layout while staying on brand.
 
 ## Establish the direction before coding
 
-Read the app KB, relevant source, installed SDK/UI Kit exports, and the Space's
+Read matching `architecture_history/` docs, relevant source, installed SDK/UI Kit exports, and the Space's
 registration. Inspect the current screen and a comparable platform screen when
-available. Use [platform contracts](references/platform.md) for API details;
-`record-space-builder` covers managed record composition when installed.
+available. Use [platform contracts](references/platform.md) and the hosted docs ([Spaces](https://simple.dev/docs/features/spaces/), [Space UI Kit](https://simple.dev/docs/features/ui-kit/), [Branding & Theme](https://simple.dev/docs/features/branding/theme/)) for SDK and token contracts; `record-space-builder` covers managed record composition when installed.
 
 For a new page or substantial redesign, make a compact design plan:
 
@@ -190,7 +189,7 @@ belong mainly to floating layers. Keep one clear radius and elevation hierarchy.
 - **Active state:** `border-b-2 border-[var(--simple-color-action-primary)] text-[var(--simple-color-text-primary)] bg-transparent`. Selected text is primary text color (`var(--simple-color-text-primary)`), NOT blue; the underline highlight is `2px solid var(--simple-color-action-primary)` brand blue; and the size of the blue highlight is tightly bounded by the 10px horizontal padding (`px-2.5`).
 - **Badge:** `rounded-full bg-[var(--simple-color-surface-sunken)] px-1 py-0.5 text-[10px] leading-none text-[var(--simple-color-text-secondary)] tabular-nums`.
 - **Icon:** Lucide icon with `size-3.5` (14px).
-  Record and Standalone Spaces declare top-level [host tabs](https://simple.dev/docs/features/spaces/#add-tabs-to-a-record-space) (`simple.ui.tabs.set`) and top-right header actions (`simple.ui.header.actions.set`) on the platform shell (which also renders them in the mobile top bar); use `.space-tabs` from [`assets/space-tabs.css`](assets/space-tabs.css) only for inner sub-tabs or fallback when tabs are unnegotiated. Sync inner detail/filter views to the host URL via `simple.navigation.params` so browser/mobile Back works naturally without manual back-button plumbing. Keep draft forms mounted across section changes. Actual route navigation uses links.
+  Reserve filled segmented controls for mode switches such as Table/Cards. Record and Standalone Spaces declare top-level [host tabs](https://simple.dev/docs/features/spaces/#add-tabs-to-a-record-space) (`simple.ui.tabs.set`) and top-right header actions (`simple.ui.header.actions.set`) on the platform shell (which also renders them in the mobile top bar); use `.space-tabs` from [`assets/space-tabs.css`](assets/space-tabs.css) only for inner sub-tabs or fallback when tabs are unnegotiated. Sync inner detail/filter views to the host URL via `simple.navigation.params` so browser/mobile Back works naturally without manual back-button plumbing. Keep draft forms mounted across section changes. Actual route navigation uses links.
 
 **Make color informative.** Import Tailwind and `@simpleplatform/ui-kit/theme.css`
 once. Use semantic `--simple-*` tokens or their utility aliases for surfaces,
@@ -330,7 +329,7 @@ states. Check the following before calling the design finished:
 
 If the screen passes functional checks but still looks flat or interchangeable,
 revise the hierarchy or composition and inspect again. Record the chosen visual
-contract in the existing app KB; use it for subsequent screens. Report the actual
+contract in the matching `architecture_history/` file; use it for subsequent screens. Report the actual
 checks and remaining limits. Skill validation alone does not establish quality.
 
 [Research notes](references/research.md) contain the exact GitHub sources,

@@ -1,108 +1,37 @@
 ---
 name: develop-logic
-description: Comprehensive guide to implementing full-stack logic, focusing on the "Hub-and-Spoke" binding architecture.
+description: Implements Simple application business logic with Record Behaviors (JavaScript) and Custom Actions (TypeScript, Rust, or Go WASM) using trigger bindings. Use when adding form validation, database event handlers, scheduled jobs, or webhooks.
 ---
-# Develop Logic Skill
 
-## 1. The Architecture: Actions & Binding
-In Simple Platform, logic is decoupled from execution triggers.
-*   **Logic (The Code):** A pure function (WASM).
-*   **Trigger (The Event):** A signal (DB change, Schedule, Webhook).
-*   **Binding (The Link):** Connecting a Logic to a Trigger.
+# Develop application logic
 
-This allows one piece of Logic to be triggered by multiple events (e.g., "Send Email" triggered by "Signup" OR "Nightly Job").
+## Canonical documentation
 
-> [!CAUTION]
-> **Signature Mismatch Risk**
-> *   **Server Actions** (`simple.Handle`) are NOT Record Behaviors.
-> *   **Record Behaviors** (`export default ({$form})`) are NOT Server Actions.
-> *   **NEVER** mix these signatures. See `rules/logic-standards.md`.
+Use the hosted platform docs as the primary reference (`https://simple.dev/docs/llms.txt` lists every page):
 
-> [!IMPORTANT]
-> **No Seeding in Code**
-> Do not use logic to create seed data. Use SCL `instance` blocks. See `skills/data-seeding/SKILL.md`.
+- **TypeScript SDK (`@simpleplatform/sdk`):** `https://simple.dev/docs/get-started/architecture/logic-layer/typescript-sdk/`
+- **Rust SDK (`simpleplatform-sdk`):** `https://simple.dev/docs/get-started/architecture/logic-layer/rust-sdk/`
+- **Triggers, Schedules, and Webhooks:** `https://simple.dev/docs/get-started/architecture/logic-layer/triggers/`
+- **Record Behaviors (`$form`, `$db`, `$user`, `$ai`):** `https://simple.dev/docs/features/record-behaviors/api-reference/`
 
-## 2. Server Actions (The Code)
-**File:** `apps/<app>/actions/<name>/index.ts`
-**Command:** `simple new action <app> <name> --scope myorg --env server`
+## Trigger decision tree
 
-```typescript
-import simple from '@simpleplatform/sdk'
-simple.Handle(async (req) => {
-  const { id } = req.parse<{ id: string }>()
-  // ... implementation ...
-})
-```
+Choose the mechanism from what initiates the work:
 
-## 3. The Registration Pattern (SCL)
-You must register the components in `apps/<app>/records/`.
+| Initiator | Mechanism | Scaffold command |
+| --- | --- | --- |
+| Synchronous form defaults, field visibility, or submit validation | Record Behavior (dual browser + server JS) | `simple new behavior <app_id> <table>` |
+| Asynchronous side effect after DB commit (`insert`/`update`/`delete`) | Action + `db_event` trigger | `simple new action ...` + `simple new trigger:db ...` |
+| Recurring schedule / cron job | Action + `time_schedule` trigger | `simple new action ...` + `simple new trigger:timed ...` |
+| Inbound external HTTP call | Action + `webhook` trigger | `simple new action ...` + `simple new trigger:webhook ...` |
+| Toolbar or record header button on a Custom View | Action + bare `trigger` + `view_action` | `simple new action ...` (see `create-view`) |
+| Interactive call from a custom React Space | Direct Action (`simple.actions.run`) | `simple new action ...` (no trigger record needed) |
 
-### Step A: Define Logic (`20_logic.scl`)
-```scl
-set dev_simple_system.logic, action_process_order {
-  name "process-order"
-  display_name "Process Order"
-  execution_environment server
-  language go # or ts
-}
-```
+## Non-negotiable guardrails
 
-### Step B: Define Trigger (`20_triggers.scl`)
-**1. Database Event**
-*   `operations`: `["insert", "update", "delete"]`
-*   `condition`: jq expression (e.g., `.record.status == "Active"`).
-    *   *Context:* `.record` (new), `.changes` (diff), `.operation`.
-
-**2. Schedule (Cron)**
-*   `time_schedule` options:
-    *   `frequency`: `minutely`|`hourly`|`daily`|`weekly`
-    *   `timezone`: IANA string (e.g. `America/New_York`)
-    *   `weekdays`: `true`
-
-**3. Webhook**
-*   `method`: `post` (default), `get`, `put`, `delete`
-*   `is_public`: `false` (requires auth) or `true` (open)
-
-### Step C: Bind Them (`30_links.scl`)
-This is the critical step that activates the logic.
-
-```scl
-set dev_simple_system.logic_trigger, bind_process_order {
-  is_active true
-  
-  # Connect the dots
-  logic_id `$var('meta') |> $jq('.logics[] | select(.name == "process-order") | .id')`
-  trigger_id `$var('meta') |> $jq('.triggers[] | select(.name == "on-order-created") | .id')`
-}
-```
-
-## 4. Client Record Behaviors
-**File:** `apps/<app>/scripts/record-behaviors/<table>.js`
-
-### Events
-*   `load`: Set defaults (Client+Server).
-*   `update`: React to changes (Client only).
-*   `submit`: Validate (Client+Server).
-
-### `$form` API
-```javascript
-// Properties
-$form.event              // 'load', 'update', 'submit'
-$form.record()           // Get all values
-
-// Field Methods
-$form('status').value()        // Get
-$form('status').set('Active')  // Set
-$form('total').editable(false) // Read-only
-$form('notes').visible(false)  // Hide
-$form('email').required(true)  // Mandate
-$form('age').error('Too young') // Block save
-```
-
-### `$db` API (Read-Only)
-```javascript
-const { product } = await $db.query(
-  `query($id: ID!) { ... }`, 
-  { id: 123 }
-)
-```
+1. **Never mix Action and Record Behavior signatures:**
+   - **Actions** (`apps/<app>/actions/<name>/`) use `simple.Handle(async (req) => ...)` (TS) or `simple::run` (Rust) and run in WASM (QuickJS for TS — **no Node.js APIs** like `fs`, `net`, or `crypto`; use pure JS/Web-standard packages and `npm` lockfiles, never `pnpm`).
+   - **Record Behaviors** (`apps/<app>/scripts/record-behaviors/<table>.js`) export `export default async ({ $form, $db, $user, $ai }) => ...`. `$db` is strictly **read-only** in Record Behaviors to prevent mutation loops; perform writes in post-commit `db_event` Actions.
+2. **Always complete 3-part SCL wiring for triggered Actions:** Register `dev_simple_system.logic`, declare `dev_simple_system.trigger` (plus `db_event` or `webhook` when applicable), and link them via `dev_simple_system.logic_trigger` (`is_active true`).
+3. **Pass `request.context` everywhere:** Every TypeScript/Go SDK host call (`graphql.query`, `graphql.mutate`, `http.fetch`, `settings.get`, `storage.uploadExternal`, `ai.extract`, `tasks.create`) requires `request.context`.
+4. **Test before finishing:** Write unit tests and run `simple test <app> -a <action>` or `simple test <app> -b <table>` plus `simple lint <app>`.

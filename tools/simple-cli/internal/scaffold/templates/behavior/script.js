@@ -2,7 +2,7 @@
  * Record Behavior: {{.TableName}}
  *
  * Events: load, update, submit
- * Reference: .simple/context/08-record-behaviors.md
+ * Reference: https://simple.dev/docs/features/record-behaviors/api-reference/
  */
 
 /**
