@@ -48,7 +48,8 @@ type MonorepoConfig struct {
 //
 // It creates:
 //   - apps/ directory (empty)
-//   - .simple/context/ directory with documentation files
+//   - .agents/skills/ directory with bundled Simple Platform skills
+//   - .codex/config.toml and .claude/settings.json harness plugin configs
 //   - AGENTS.md at root
 //   - README.md at root (templated with project name)
 //   - devbox.json and package.json at root, pinning node, pnpm and Rust
@@ -96,8 +97,11 @@ func CreateMonorepoStructure(fsys fsx.FileSystem, tplFS fsx.TemplateFS, rootPath
 		return err
 	}
 
-	// Copy .cursorrules (AI Context Bridge)
-	if err := copyTemplate(fsys, tplFS, "templates/cursorrules", filepath.Join(rootPath, ".cursorrules")); err != nil {
+	// Copy harness plugin configs (Codex CLI / ChatGPT desktop + Claude Code)
+	if err := copyTemplate(fsys, tplFS, "templates/codex/config.toml", filepath.Join(rootPath, ".codex", "config.toml")); err != nil {
+		return err
+	}
+	if err := copyTemplate(fsys, tplFS, "templates/claude/settings.json", filepath.Join(rootPath, ".claude", "settings.json")); err != nil {
 		return err
 	}
 
@@ -683,7 +687,9 @@ func PathExists(fsys fsx.FileSystem, path string) bool {
 func createDirectories(fsys fsx.FileSystem, rootPath string) error {
 	dirs := []string{
 		"apps",
-		".simple/context",
+		".agents/skills",
+		".codex",
+		".claude",
 	}
 
 	for _, dir := range dirs {
@@ -696,40 +702,13 @@ func createDirectories(fsys fsx.FileSystem, rootPath string) error {
 	return nil
 }
 
-// copyContextDocs copies all files from templates/context/ to .simple/context/.
-func copyContextDocs(fsys fsx.FileSystem, tplFS fsx.TemplateFS, rootPath string) error {
-	srcDir := "templates/context"
-	dstDir := filepath.Join(rootPath, ".simple/context")
-
-	entries, err := tplFS.ReadDir(srcDir)
-	if err != nil {
-		return fmt.Errorf("failed to read templates/context: %w", err)
-	}
-
-	for _, entry := range entries {
-		if entry.IsDir() {
-			continue // Skip directories
-		}
-
-		srcPath := srcDir + "/" + entry.Name()
-		dstPath := filepath.Join(dstDir, entry.Name())
-
-		if err := copyTemplate(fsys, tplFS, srcPath, dstPath); err != nil {
-			return err
-		}
-	}
-
-	return nil
-}
-
-// copyAgentDocs copies the entire .agent context structure recursively.
+// copyAgentDocs copies the bundled skills into .agents/skills recursively.
 func copyAgentDocs(fsys fsx.FileSystem, tplFS fsx.TemplateFS, rootPath string) error {
-	srcDir := "templates/agent"
-	dstDir := filepath.Join(rootPath, ".agent")
+	srcDir := "templates/agent/skills"
+	dstDir := filepath.Join(rootPath, ".agents", "skills")
 
-	// Create .agent root
 	if err := fsys.MkdirAll(dstDir, fsx.DirPerm); err != nil {
-		return fmt.Errorf("failed to create .agent directory: %w", err)
+		return fmt.Errorf("failed to create .agents/skills directory: %w", err)
 	}
 
 	return copyRecursive(fsys, tplFS, srcDir, dstDir)

@@ -182,13 +182,13 @@ func TestSpaceDesignSkillCopiesEmbeddedResourcesUnchanged(t *testing.T) {
 			if len(content) == 0 {
 				t.Fatal("embedded skill resource must not be empty")
 			}
-			destination := filepath.Join("/root/.agent/skills/space-frontend-design", resource)
+			destination := filepath.Join("/root/.agents/skills/space-frontend-design", resource)
 			if !bytes.Equal(written[destination], content) {
 				t.Error("workspace scaffold must copy the complete skill resource unchanged")
 			}
 		})
 	}
-	buildSkill := string(written["/root/.agent/skills/build-spaces/SKILL.md"])
+	buildSkill := string(written["/root/.agents/skills/build-spaces/SKILL.md"])
 	if !strings.Contains(buildSkill, "../space-frontend-design/SKILL.md") {
 		t.Error("build-spaces must route visual work to the bundled frontend design skill")
 	}

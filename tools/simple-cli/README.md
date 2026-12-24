@@ -292,14 +292,14 @@ simple deploy <app-path> --env <environment> [flags]
 | `app-path` | Yes | Path to the application directory, e.g. `apps/com.mycompany.crm`. |
 
 **Flags:**
-| Flag | Default | Description |
-|------|---------|-------------|
-| `--env` | _(required)_ | Target environment (`dev`, `staging`, `prod`). |
-| `--bump` | - | `patch`, `minor` or `major`. Required for the first deploy after a prod release. |
-| `--dry-run` | `false` | Show the version and the files a deploy would upload, and change nothing (see below). |
-| `--no-install` | `false` | Publish the version without installing it. |
-| `--progress` | `auto` | How progress is shown: `auto`, `tty` or `plain` (see below). |
-| `--json` | `false` | Print one JSON document instead of progress (see below). |
+| Flag           | Default      | Description                                                                           |
+| -------------- | ------------ | ------------------------------------------------------------------------------------- |
+| `--env`        | _(required)_ | Target environment (`dev`, `staging`, `prod`).                                        |
+| `--bump`       | -            | `patch`, `minor` or `major`. Required for the first deploy after a prod release.      |
+| `--dry-run`    | `false`      | Show the version and the files a deploy would upload, and change nothing (see below). |
+| `--no-install` | `false`      | Publish the version without installing it.                                            |
+| `--progress`   | `auto`       | How progress is shown: `auto`, `tty` or `plain` (see below).                          |
+| `--json`       | `false`      | Print one JSON document instead of progress (see below).                              |
 
 **Progress output:**
 
@@ -521,15 +521,60 @@ simple init .
 
 ---
 
+### `simple skills update`
+
+Fetch the latest public `platform` skills from
+[`simple-platform/simple-tools`](https://github.com/simple-platform/simple-tools)
+and install or update them in your global agent skill directories
+(`~/.agents/skills/` and `~/.gemini/config/skills/`). `install` works as an
+alias (`simple skills install`).
+
+**Usage:**
+
+```bash
+simple skills update [flags]
+```
+
+**Flags:**
+
+| Flag         | Default | Description                                                                              |
+| ------------ | ------- | ---------------------------------------------------------------------------------------- |
+| `--internal` | `false` | Also fetch internal skills from `simple-platform/skills` (requires private repo access)  |
+| `--dir`      | `""`    | Install skills into this directory instead of the default global agent skill directories |
+| `--json`     | `false` | Print one JSON document with `targets`, `public`, optional `internal`, and `upToDate`       |
+
+The command tracks files it installs in `~/.simple/skills-manifest.json` so
+removed skills are pruned on later updates. Existing symlinks (for example,
+links managed by `skills/install.sh`) and unmanaged skills are left untouched.
+
+With `--internal`, authentication tries `GH_TOKEN` / `GITHUB_TOKEN` first, then
+`git clone` over HTTPS and SSH. If the private repository is not accessible,
+public skills are still updated and the command exits 1 with an access error.
+
+**Examples:**
+
+```bash
+# Install or update public platform skills globally
+simple skills update
+
+# Also install internal skills (Simple Platform engineers only)
+simple skills update --internal
+
+# Install into a custom folder
+simple skills update --dir ./my-skills
+```
+
+---
+
 ### `simple docs update`
 
-Refresh the guidance for coding assistants shipped with the CLI. Run this from
-any directory inside a workspace. Changed and missing guidance is updated;
+Refresh the public `platform` skills shipped with the CLI. Run this from
+any directory inside a workspace. Changed and missing skills are updated;
 files added by the team are left alone. The tool owns files it ships in
-`.simple/context/` and `.agent/`, and `simple docs update` overwrites edits to
-them (`git diff` shows what changed). Put team guidance in `AGENTS.md`,
-`.cursorrules`, or new files. Current root templates are kept in
-`.simple/context/.cli/AGENTS.template.md` and `.simple/context/.cli/cursorrules.template`
+`.agents/skills/` (and cleans up legacy `.simple/context/` and `.agent/` files
+when upgrading older workspaces), and `simple docs update` overwrites edits to
+them (`git diff` shows what changed). Put team guidance in `AGENTS.md` or new
+files. The current root template is kept in `.agents/.cli/AGENTS.template.md`
 for comparison. The command never touches packages. It changes nothing and says
 why when a newer release of the CLI wrote the docs (update the CLI first), or
 when a guidance folder or file is a link leading outside the repository.

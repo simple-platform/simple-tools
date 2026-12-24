@@ -55,7 +55,7 @@ func TestSkillBundleLinkCheckRejectsMissingResources(t *testing.T) {
 				t.Fatal(err)
 			}
 			if tt.missingCopy {
-				delete(written, "/workspace/.agent/skills/record-space-builder/SKILL.md")
+				delete(written, "/workspace/.agents/skills/record-space-builder/SKILL.md")
 			}
 			err := checkSkillBundleLinks(bundle, written)
 			if tt.wantErr == "" {
@@ -120,8 +120,8 @@ func checkSkillBundleLinks(bundle fs.FS, written map[string][]byte) error {
 			if err != nil {
 				return fmt.Errorf("%s: linked resource %s: %w", name, resource, err)
 			}
-			if strings.HasPrefix(resource, "templates/agent/") {
-				destination := filepath.Join("/workspace/.agent", strings.TrimPrefix(resource, "templates/agent/"))
+			if strings.HasPrefix(resource, "templates/agent/skills/") {
+				destination := filepath.Join("/workspace/.agents/skills", strings.TrimPrefix(resource, "templates/agent/skills/"))
 				copied, ok := written[destination]
 				if !ok || !bytes.Equal(copied, data) {
 					return fmt.Errorf("%s: linked resource %s not copied unchanged", name, resource)

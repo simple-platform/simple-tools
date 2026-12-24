@@ -181,14 +181,14 @@ func TestTemplateReadError(t *testing.T) {
 	}
 }
 
-func TestContextReadDirError(t *testing.T) {
+func TestAgentDocsReadDirError(t *testing.T) {
 	mockFS := &fsx.MockFileSystem{}
 	mockTpl := &fsx.MockTemplateFS{
 		ReadDirErr: errors.New("read dir failed"),
 	}
 
-	err := copyContextDocs(mockFS, mockTpl, "/root")
-	if err == nil || !strings.Contains(err.Error(), "failed to read templates/context") {
+	err := copyAgentDocs(mockFS, mockTpl, "/root")
+	if err == nil || !strings.Contains(err.Error(), "failed to read templates/agent/skills") {
 		t.Errorf("Expected read dir error, got: %v", err)
 	}
 }

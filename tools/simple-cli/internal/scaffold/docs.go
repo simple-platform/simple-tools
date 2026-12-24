@@ -14,10 +14,14 @@ import (
 	"simple-cli/internal/fsx"
 )
 
-// DocumentationStampPath is where the stamp lives. It sits inside
-// .simple/context/, which repositories commit, so teammates share it: a stamp
-// that git ignored would let an older CLI downgrade docs a newer one wrote.
-const DocumentationStampPath = ".simple/context/.cli/docs.json"
+// DocumentationStampPath is where the stamp lives. It sits inside .agents/,
+// which repositories commit, so teammates share it: a stamp that git ignored
+// would let an older CLI downgrade docs a newer one wrote.
+const DocumentationStampPath = ".agents/.cli/docs.json"
+
+// LegacyDocumentationStampPath is the pre-migration stamp location read when
+// upgrading an existing workspace from .simple/context/ and .agent/ to .agents/.
+const LegacyDocumentationStampPath = ".simple/context/.cli/docs.json"
 
 // DocumentationFile is one shipped assistant document and its repository path.
 type DocumentationFile struct {
@@ -42,15 +46,14 @@ var (
 func DocumentationFiles(tplFS fsx.TemplateFS) ([]DocumentationFile, error) {
 	var files []DocumentationFile
 	for _, root := range [][2]string{
-		{"templates/context", ".simple/context"}, {"templates/agent", ".agent"},
+		{"templates/agent/skills", ".agents/skills"},
 	} {
 		if err := collectDocumentationFiles(tplFS, root[0], root[1], &files); err != nil {
 			return nil, err
 		}
 	}
 	for _, rootCopy := range [][2]string{
-		{"templates/AGENTS.md", ".simple/context/.cli/AGENTS.template.md"},
-		{"templates/cursorrules", ".simple/context/.cli/cursorrules.template"},
+		{"templates/AGENTS.md", ".agents/.cli/AGENTS.template.md"},
 	} {
 		content, err := tplFS.ReadFile(rootCopy[0])
 		if err != nil {

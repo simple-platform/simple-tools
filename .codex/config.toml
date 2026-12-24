@@ -1,0 +1,4 @@
+# Public Simple Platform skills plugin for Codex CLI and Codex in the ChatGPT desktop app.
+# Antigravity and the Codex IDE extension auto-discover .agents/skills/ directly.
+[plugins."platform@simple-tools"]
+enabled = true

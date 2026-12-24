@@ -55,7 +55,7 @@ codex plugin add platform@simple-tools
 **Keeping skills up to date:**
 - **Claude Code:** Enable auto-update under `/plugin` → **Marketplaces** → `simple-tools` (third-party marketplaces default to off).
 - **Codex:** Run `codex plugin marketplace upgrade simple-tools` and re-add `platform@simple-tools` when updating (the IDE extension reads `.agents/skills/` directly).
-- **Antigravity, Cursor, Copilot & other `.agents/skills/` harnesses:** Install and update via `npx skills add simple-platform/simple-tools` / `npx skills update`, or run `simple docs update` inside an initialized app workspace.
+- **Antigravity, Cursor, Copilot & other `.agents/skills/` harnesses:** Run `simple skills update` (add `--internal` if you have access to private `simple-platform/skills`), use `npx skills add simple-platform/simple-tools` / `npx skills update`, or run `simple docs update` inside an initialized app workspace.
 
 The plugins carry no hardcoded `version` field so every commit on `main` counts as an update.
 

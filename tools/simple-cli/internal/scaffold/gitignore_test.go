@@ -48,7 +48,10 @@ func TestInstanceGitignoreKeepsLocalStateOutOfGit(t *testing.T) {
 		{"apps/com.acme.crm/actions/close-lead/target/.rustc_info.json", true},
 		{"docs/target/notes.md", false},
 		{"apps/com.acme.crm/actions/close-lead/src/main.rs", false},
-		{".simple/context/01-platform-overview.md", false},
+		{".simple/context/01-platform-overview.md", true},
+		{".agents/skills/build-spaces/SKILL.md", false},
+		{".codex/config.toml", false},
+		{".claude/settings.json", false},
 		{"apps/com.acme.crm/app.scl", false},
 		{"simple.scl", false},
 	}
