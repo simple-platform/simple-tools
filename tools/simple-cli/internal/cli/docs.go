@@ -91,7 +91,18 @@ func runDocsUpdate(out io.Writer, deps docsUpdateDeps, jsonMode bool) error {
 		return err
 	}
 	oldStamp, err := deps.fsys.ReadFile(stampPath)
-	if err != nil && !os.IsNotExist(err) {
+	fromLegacyStamp := false
+	if os.IsNotExist(err) {
+		legacyPath := filepath.Join(root, filepath.FromSlash(scaffold.LegacyDocumentationStampPath))
+		legacyRaw, legacyErr := deps.fsys.ReadFile(legacyPath)
+		if legacyErr == nil {
+			oldStamp = legacyRaw
+			err = nil
+			fromLegacyStamp = true
+		} else if !os.IsNotExist(legacyErr) {
+			return fmt.Errorf("failed to read documentation stamp: %w", legacyErr)
+		}
+	} else if err != nil {
 		return fmt.Errorf("failed to read documentation stamp: %w", err)
 	}
 	var previous scaffold.DocumentationStamp
@@ -110,10 +121,15 @@ func runDocsUpdate(out io.Writer, deps docsUpdateDeps, jsonMode bool) error {
 		shippedPaths[i] = file.Path
 	}
 	var removable []string
+	seenRemovable := make(map[string]bool)
 	for _, oldPath := range previous.Files {
-		if oldPath != scaffold.DocumentationStampPath && managedDocumentationPath(oldPath) && !shipped[oldPath] {
+		if oldPath != scaffold.DocumentationStampPath && managedDocumentationPath(oldPath) && !shipped[oldPath] && !seenRemovable[oldPath] {
+			seenRemovable[oldPath] = true
 			removable = append(removable, oldPath)
 		}
+	}
+	if fromLegacyStamp && !seenRemovable[scaffold.LegacyDocumentationStampPath] {
+		removable = append(removable, scaffold.LegacyDocumentationStampPath)
 	}
 	sort.Strings(removable)
 	// Check every path before changing any, so a refusal leaves the repository as it was.
@@ -167,7 +183,7 @@ func runDocsUpdate(out io.Writer, deps docsUpdateDeps, jsonMode bool) error {
 	if err != nil {
 		return err
 	}
-	if !stampReadable || previous.Fingerprint != fingerprint || !slices.Equal(previous.Files, shippedPaths) {
+	if !stampReadable || fromLegacyStamp || previous.Fingerprint != fingerprint || !slices.Equal(previous.Files, shippedPaths) {
 		if err := deps.fsys.MkdirAll(filepath.Dir(stampPath), fsx.DirPerm); err != nil {
 			return fmt.Errorf("failed to create documentation stamp directory: %w", err)
 		}
@@ -196,8 +212,8 @@ func runDocsUpdate(out io.Writer, deps docsUpdateDeps, jsonMode bool) error {
 	}
 	_, _ = fmt.Fprintln(out, docsUpdateSummary(len(result.Updated), len(result.Removed)))
 	for _, name := range result.Updated {
-		if name == ".simple/context/.cli/AGENTS.template.md" || name == ".simple/context/.cli/cursorrules.template" {
-			_, _ = fmt.Fprintln(out, "AGENTS.md and .cursorrules are your team's own files and were not changed. Current templates are in .simple/context/.cli/AGENTS.template.md and .simple/context/.cli/cursorrules.template.")
+		if name == ".agents/.cli/AGENTS.template.md" {
+			_, _ = fmt.Fprintln(out, "AGENTS.md is your team's own file and was not changed. Current template is in .agents/.cli/AGENTS.template.md.")
 			break
 		}
 	}
@@ -255,7 +271,7 @@ func managedDocumentationPath(name string) bool {
 	if name == "" || strings.Contains(name, "\\") || path.Clean(name) != name || path.IsAbs(name) {
 		return false
 	}
-	return strings.HasPrefix(name, ".agent/") || strings.HasPrefix(name, ".simple/context/")
+	return strings.HasPrefix(name, ".agents/") || strings.HasPrefix(name, ".agent/") || strings.HasPrefix(name, ".simple/context/")
 }
 
 func announceDocsUpdate(errOut io.Writer, commandPath string) {

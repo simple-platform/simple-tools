@@ -20,19 +20,15 @@ func TestDocumentationFiles(t *testing.T) {
 		{
 			name: "paths are sorted and rooted at destinations",
 			fs: &fstest.MapFS{
-				"templates/context/z.md":                {Data: []byte("z")},
-				"templates/context/a.md":                {Data: []byte("a")},
+				"templates/agent/skills/z/SKILL.md":     {Data: []byte("z")},
 				"templates/agent/skills/build/SKILL.md": {Data: []byte("skill")},
 				"templates/README.md":                   {Data: []byte("excluded")},
-				"templates/AGENTS.md":                   {Data: []byte("excluded")},
-				"templates/cursorrules":                 {Data: []byte("excluded")},
+				"templates/AGENTS.md":                   {Data: []byte("agents")},
 			},
 			want: []string{
-				".agent/skills/build/SKILL.md",
-				".simple/context/.cli/AGENTS.template.md",
-				".simple/context/.cli/cursorrules.template",
-				".simple/context/a.md",
-				".simple/context/z.md",
+				".agents/.cli/AGENTS.template.md",
+				".agents/skills/build/SKILL.md",
+				".agents/skills/z/SKILL.md",
 			},
 		},
 	}
@@ -66,8 +62,7 @@ func TestDocumentationFilesIncludeRootTemplateCopies(t *testing.T) {
 		t.Fatalf("DocumentationFiles() error = %v", err)
 	}
 	want := map[string]string{
-		".simple/context/.cli/AGENTS.template.md":   "templates/AGENTS.md",
-		".simple/context/.cli/cursorrules.template": "templates/cursorrules",
+		".agents/.cli/AGENTS.template.md": "templates/AGENTS.md",
 	}
 	for path, template := range want {
 		expected, err := TemplatesFS.ReadFile(template)
@@ -107,7 +102,7 @@ func TestDocumentationTemplateErrors(t *testing.T) {
 		want string
 	}{
 		{name: "directory read", fs: &fsx.MockTemplateFS{ReadDirErr: errors.New("cannot list")}, want: "failed to read documentation templates"},
-		{name: "file read", fs: &fsx.MockTemplateFS{ReadErrors: map[string]error{"templates/context/file.md": errors.New("cannot read")}, Files: map[string][]byte{"templates/context/file.md": []byte("guide")}}, want: "failed to read documentation template"},
+		{name: "file read", fs: &fsx.MockTemplateFS{ReadErrors: map[string]error{"templates/agent/skills/file.md": errors.New("cannot read")}, Files: map[string][]byte{"templates/agent/skills/file.md": []byte("guide")}}, want: "failed to read documentation template"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -124,15 +119,15 @@ func TestFingerprintDocumentationFilesChangesWithDocumentSet(t *testing.T) {
 		name   string
 		change func(*fstest.MapFS)
 	}{
-		{name: "content edit", change: func(files *fstest.MapFS) { (*files)["templates/context/guide.md"].Data = []byte("changed") }},
+		{name: "content edit", change: func(files *fstest.MapFS) { (*files)["templates/agent/skills/guide/SKILL.md"].Data = []byte("changed") }},
 		{name: "added file", change: func(files *fstest.MapFS) {
-			(*files)["templates/context/extra.md"] = &fstest.MapFile{Data: []byte("extra")}
+			(*files)["templates/agent/skills/extra/SKILL.md"] = &fstest.MapFile{Data: []byte("extra")}
 		}},
-		{name: "removed file", change: func(files *fstest.MapFS) { delete(*files, "templates/context/guide.md") }},
+		{name: "removed file", change: func(files *fstest.MapFS) { delete(*files, "templates/agent/skills/guide/SKILL.md") }},
 		{name: "renamed file", change: func(files *fstest.MapFS) {
-			file := (*files)["templates/context/guide.md"]
-			delete(*files, "templates/context/guide.md")
-			(*files)["templates/context/renamed.md"] = file
+			file := (*files)["templates/agent/skills/guide/SKILL.md"]
+			delete(*files, "templates/agent/skills/guide/SKILL.md")
+			(*files)["templates/agent/skills/renamed/SKILL.md"] = file
 		}},
 		{name: "root template edit", change: func(files *fstest.MapFS) { (*files)["templates/AGENTS.md"].Data = []byte("different root guidance") }},
 	}
@@ -140,11 +135,9 @@ func TestFingerprintDocumentationFilesChangesWithDocumentSet(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			base := &fstest.MapFS{
-				"templates/context/guide.md": {Data: []byte("first")},
-				"templates/context/keep.md":  {Data: []byte("keep")},
-				"templates/agent/skill.md":   {Data: []byte("skill")},
-				"templates/AGENTS.md":        {Data: []byte("root guidance")},
-				"templates/cursorrules":      {Data: []byte("cursor rules")},
+				"templates/agent/skills/guide/SKILL.md": {Data: []byte("first")},
+				"templates/agent/skills/keep/SKILL.md":  {Data: []byte("keep")},
+				"templates/AGENTS.md":                   {Data: []byte("root guidance")},
 			}
 			baseFiles, err := DocumentationFiles(base)
 			if err != nil {
@@ -227,7 +220,7 @@ func TestCreateMonorepoStructureWritesDocsStamp(t *testing.T) {
 			if stamp.Fingerprint == "" || stamp.CLIVersion != tt.version || len(stamp.Files) == 0 {
 				t.Errorf("stamp = %+v, want fingerprint, version %q, and docs paths", stamp, tt.version)
 			}
-			for _, path := range []string{".simple/context/.cli/AGENTS.template.md", ".simple/context/.cli/cursorrules.template"} {
+			for _, path := range []string{".agents/.cli/AGENTS.template.md"} {
 				if _, ok := disk.Files[filepath.Join(root, filepath.FromSlash(path))]; !ok {
 					t.Errorf("root template copy %s was not written", path)
 				}
@@ -259,13 +252,13 @@ func containsPath(paths []string, want string) bool {
 
 func TestMarshalDocumentationStamp(t *testing.T) {
 	raw, err := MarshalDocumentationStamp("fingerprint", "2.0.0", []DocumentationFile{
-		{Path: ".simple/context/z.md"},
-		{Path: ".agent/skill.md"},
+		{Path: ".agents/skills/z/SKILL.md"},
+		{Path: ".agents/skills/a/SKILL.md"},
 	})
 	if err != nil {
 		t.Fatalf("MarshalDocumentationStamp() error = %v", err)
 	}
-	want := "{\n  \"fingerprint\": \"fingerprint\",\n  \"cliVersion\": \"2.0.0\",\n  \"files\": [\n    \".agent/skill.md\",\n    \".simple/context/z.md\"\n  ]\n}\n"
+	want := "{\n  \"fingerprint\": \"fingerprint\",\n  \"cliVersion\": \"2.0.0\",\n  \"files\": [\n    \".agents/skills/a/SKILL.md\",\n    \".agents/skills/z/SKILL.md\"\n  ]\n}\n"
 	if string(raw) != want {
 		t.Errorf("stamp = %q, want %q", raw, want)
 	}

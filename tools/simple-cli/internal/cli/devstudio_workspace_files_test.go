@@ -110,7 +110,7 @@ func TestDevStudioWorkspaceGetsTheFilesItLacks(t *testing.T) {
 			if err != nil {
 				t.Fatalf("read .gitignore: %v", err)
 			}
-			for _, line := range []string{".simple/*", "!.simple/context/"} {
+			for _, line := range []string{".simple/"} {
 				if strings.Count(string(gitignore), "\n"+line+"\n") != 1 {
 					t.Errorf(".gitignore does not hold %q exactly once:\n%s", line, gitignore)
 				}

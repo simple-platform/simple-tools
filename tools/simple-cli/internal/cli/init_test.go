@@ -137,7 +137,9 @@ func TestCreateMonorepoStructure_Success(t *testing.T) {
 	// Verify directories exist
 	dirs := []string{
 		"apps",
-		".simple/context",
+		".agents/skills",
+		".codex",
+		".claude",
 	}
 	for _, dir := range dirs {
 		path := filepath.Join(testPath, dir)
@@ -155,18 +157,15 @@ func TestCreateMonorepoStructure_Success(t *testing.T) {
 		"README.md",
 		"simple.scl",
 		"tsdoc.json",
-		".simple/context/01-platform-overview.md",
-		".simple/context/02-scl-grammar.md",
-		".simple/context/03-data-layer-scl.md",
-		".simple/context/04-expression-language.md",
-		".simple/context/05-app-records-overview.md",
-		".simple/context/06-metadata-configuration.md",
-		".simple/context/07-actions-and-triggers.md",
-		".simple/context/08-record-behaviors.md",
-		".simple/context/09-custom-views.md",
-		".simple/context/10-graphql-api.md",
-		".simple/context/11-sdk-reference.md",
-		".simple/context/12-tasks.md",
+		".codex/config.toml",
+		".claude/settings.json",
+		".agents/.cli/docs.json",
+		".agents/.cli/AGENTS.template.md",
+		".agents/skills/build-spaces/SKILL.md",
+		".agents/skills/data-modeling/SKILL.md",
+		".agents/skills/develop-logic/SKILL.md",
+		".agents/skills/simple-cli/SKILL.md",
+		".agents/skills/space-frontend-design/SKILL.md",
 	}
 	for _, file := range files {
 		path := filepath.Join(testPath, file)

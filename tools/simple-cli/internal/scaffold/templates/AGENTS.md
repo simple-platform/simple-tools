@@ -26,7 +26,7 @@ Rely on Simple Platform's published documentation at `https://simple.dev/docs` (
 | AI Agents & `$ai` extraction                | `https://simple.dev/docs/features/agents/authoring-and-build-checks/`                  |
 | CLI, testing, SemVer & `cleanup`            | `https://simple.dev/docs/get-started/architecture/logic-layer/cli/`                    |
 
-- **Skills:** Install and auto-update the `platform` plugin from [`simple-platform/simple-tools`](https://github.com/simple-platform/simple-tools) via your harness marketplace, or run `npx skills update` / `simple docs update`.
+- **Skills:** Install and auto-update the `platform` plugin from [`simple-platform/simple-tools`](https://github.com/simple-platform/simple-tools) via your harness marketplace, or run `simple skills update` (add `--internal` for private `simple-platform/skills` access) / `simple docs update`.
 - **Pre-PR docs sync:** Before opening a PR, update `architecture_history/<project-or-app>.md` for architectural decisions, contracts, or non-obvious invariants. Never mix engineering docs with runtime AI prompts under `apps/<app>/knowledge/`.
 
 ## Architecture history

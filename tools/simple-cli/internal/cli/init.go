@@ -22,7 +22,8 @@ var initCmd = &cobra.Command{
 	Long: `Initialize creates a new Simple Platform monorepo with:
 
   - AGENTS.md: Universal AI coding guidelines
-  - .simple/context/: Documentation for AI context
+  - .agents/skills/: Public Simple Platform agent skills (auto-discovered by Antigravity & Codex)
+  - .codex/config.toml & .claude/settings.json: Harness plugin marketplace configs
   - apps/: Directory for Simple Platform apps
   - simple.scl: Deployment configuration
 

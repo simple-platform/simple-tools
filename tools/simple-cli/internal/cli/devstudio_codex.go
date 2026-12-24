@@ -2373,7 +2373,7 @@ func discoverDevStudioProtectedFiles(workspace *devStudioWorkspace) ([]string, e
 func devStudioProtectedRelativePath(relative string) bool {
 	parts := strings.Split(filepath.ToSlash(relative), "/")
 	for index, part := range parts {
-		if part == ".agent" || part == "skills" || (part == ".simple" && index+1 < len(parts) && parts[index+1] == "context") {
+		if part == ".agent" || part == ".agents" || part == "skills" || (part == ".simple" && index+1 < len(parts) && parts[index+1] == "context") {
 			return true
 		}
 	}

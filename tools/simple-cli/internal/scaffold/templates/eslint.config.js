@@ -12,6 +12,7 @@ export default antfu({
     'dist/',
     // Written by the Simple CLI and rewritten by it, so not ours to format.
     '.agent/',
+    '.agents/',
     '.simple/',
   ],
 

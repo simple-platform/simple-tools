@@ -18,11 +18,10 @@ import (
 
 func docsTestTemplates() *fstest.MapFS {
 	return &fstest.MapFS{
-		"templates/context/guide.md":             {Data: []byte("current guidance")},
-		"templates/agent/skills/tool/SKILL.md":   {Data: []byte("current skill")},
-		"templates/AGENTS.md":                    {Data: []byte("current agents")},
-		"templates/cursorrules":                  {Data: []byte("current cursor rules")},
-		"templates/context/nested/reference.txt": {Data: []byte("nested guidance")},
+		"templates/agent/skills/guide/SKILL.md":          {Data: []byte("current guidance")},
+		"templates/agent/skills/tool/SKILL.md":           {Data: []byte("current skill")},
+		"templates/agent/skills/tool/references/ref.txt": {Data: []byte("nested guidance")},
+		"templates/AGENTS.md":                            {Data: []byte("current agents")},
 	}
 }
 
@@ -49,7 +48,6 @@ func docsTestDisk(t *testing.T, templates *fstest.MapFS) *fsx.MockFileSystem {
 	}
 	for _, item := range []struct{ source, destination string }{
 		{"templates/AGENTS.md", "/repo/AGENTS.md"},
-		{"templates/cursorrules", "/repo/.cursorrules"},
 	} {
 		content, err := templates.ReadFile(item.source)
 		if err != nil {
@@ -95,14 +93,14 @@ func newDocsMappedFS(base *fsx.MockFileSystem) *docsMappedFS {
 		links:          make(map[string]string),
 		dirs: map[string]bool{
 			"/repo": true, "/repo/.simple": true, "/repo/.simple/context": true,
-			"/repo/.agent": true, "/repo/inside-agent": true,
+			"/repo/.agent": true, "/repo/.agents": true, "/repo/inside-agent": true,
 			"/outside": true, "/outside/agent": true,
 		},
 	}
 }
 
 func TestDocumentationStampLivesInTrackedFolder(t *testing.T) {
-	const stampRelPath = ".simple/context/.cli/docs.json"
+	const stampRelPath = ".agents/.cli/docs.json"
 	const oldStampRelPath = ".simple/docs.json"
 	const initRoot = "/initrepo"
 	initDisk := &fsx.MockFileSystem{Files: make(map[string][]byte)}
@@ -369,10 +367,10 @@ func TestRunDocsUpdate(t *testing.T) {
 			templates := docsTestTemplates()
 			files := map[string][]byte{
 				"/repo/simple.scl":                           []byte("workspace"),
-				"/repo/.simple/context/guide.md":             []byte("old guidance"),
-				"/repo/.simple/context/nested/reference.txt": []byte("nested guidance"),
-				"/repo/.simple/context/local.md":             []byte("team context"),
-				"/repo/.agent/skills/tool/SKILL.md":          []byte("old skill"),
+				"/repo/.agents/skills/guide/SKILL.md":          []byte("old guidance"),
+				"/repo/.agents/skills/tool/references/ref.txt": []byte("nested guidance"),
+				"/repo/.simple/context/local.md":                []byte("team context"),
+				"/repo/.agents/skills/tool/SKILL.md":           []byte("old skill"),
 				"/repo/.agent/team.md":                       []byte("team agent note"),
 				"/repo/.agent/obsolete.md":                   []byte("old shipped doc"),
 				"/repo/.simple/context/obsolete.md":          []byte("old shipped context"),
@@ -384,8 +382,8 @@ func TestRunDocsUpdate(t *testing.T) {
 			if !tt.stamp {
 				files["/repo/.cursorrules"] = []byte("team cursor rules")
 			} else {
-				files["/repo/.simple/context/.cli/docs.json"] = docsStampJSON("previous", "1.0.0",
-					".agent/obsolete.md", ".agent/obsolete.md", ".agent/skills/tool/SKILL.md", ".agent/gone.md", ".agent/../AGENTS.md",
+				files["/repo/.agents/.cli/docs.json"] = docsStampJSON("previous", "1.0.0",
+					".agent/obsolete.md", ".agent/obsolete.md", ".agents/skills/tool/SKILL.md", ".agent/gone.md", ".agent/../AGENTS.md",
 					"/outside.md", ".simple/context/../../simple.scl", ".simple/context/obsolete.md")
 			}
 			disk := &fsx.MockFileSystem{Files: files}
@@ -395,10 +393,10 @@ func TestRunDocsUpdate(t *testing.T) {
 			if err := runDocsUpdate(out, deps, false); err != nil {
 				t.Fatalf("runDocsUpdate() error = %v", err)
 			}
-			if got, want := string(disk.Files["/repo/.simple/context/guide.md"]), "current guidance"; got != want {
-				t.Errorf("context content = %q, want %q", got, want)
+			if got, want := string(disk.Files["/repo/.agents/skills/guide/SKILL.md"]), "current guidance"; got != want {
+				t.Errorf("guide skill content = %q, want %q", got, want)
 			}
-			if got, want := string(disk.Files["/repo/.agent/skills/tool/SKILL.md"]), "current skill"; got != want {
+			if got, want := string(disk.Files["/repo/.agents/skills/tool/SKILL.md"]), "current skill"; got != want {
 				t.Errorf("skill content = %q, want %q", got, want)
 			}
 			for _, path := range []string{"/repo/.agent/team.md", "/repo/.simple/context/local.md", "/repo/package.json", "/outside.md", "/repo/simple.scl"} {
@@ -425,13 +423,13 @@ func TestRunDocsUpdate(t *testing.T) {
 			if strings.Contains(out.String(), "package.json") {
 				t.Errorf("output mentioned a package file: %q", out.String())
 			}
-			if strings.Contains(out.String(), "nested/reference.txt") {
+			if strings.Contains(out.String(), "references/ref.txt") {
 				t.Errorf("matching nested documentation was reported as updated: %q", out.String())
 			}
 			if strings.Contains(out.String(), "differs") || strings.Contains(out.String(), "AGENTS.md differs") {
 				t.Errorf("output reports team-owned root files: %q", out.String())
 			}
-			if !strings.Contains(out.String(), "Updated .simple/context/guide.md") || !strings.Contains(out.String(), "Updated .simple/context/.cli/docs.json") {
+			if !strings.Contains(out.String(), "Updated .agents/skills/guide/SKILL.md") || !strings.Contains(out.String(), "Updated .agents/.cli/docs.json") {
 				t.Errorf("output did not list updated files: %q", out.String())
 			}
 		})
@@ -456,9 +454,9 @@ func TestRunDocsUpdateSecondRun(t *testing.T) {
 				"/repo/AGENTS.md":                            []byte("current agents"),
 				"/repo/.cursorrules":                         []byte("current cursor rules"),
 				"/repo/package.json":                         []byte("must stay"),
-				"/repo/.simple/context/guide.md":             []byte("current guidance"),
-				"/repo/.agent/skills/tool/SKILL.md":          []byte("current skill"),
-				"/repo/.simple/context/nested/reference.txt": []byte("nested guidance"),
+				"/repo/.agents/skills/guide/SKILL.md":          []byte("current guidance"),
+				"/repo/.agents/skills/tool/SKILL.md":           []byte("current skill"),
+				"/repo/.agents/skills/tool/references/ref.txt": []byte("nested guidance"),
 			}}
 			deps := docsUpdateDeps{fsys: disk, templates: templates, cwd: "/repo", cliVersion: "2.0.0"}
 			if err := runDocsUpdate(new(bytes.Buffer), deps, false); err != nil {
@@ -488,8 +486,8 @@ func TestRunDocsUpdateOutsideRepository(t *testing.T) {
 func TestDocsUpdateRefusesStampFromNewerVersion(t *testing.T) {
 	templates := docsTestTemplates()
 	disk := docsTestDisk(t, templates)
-	stampPath := "/repo/.simple/context/.cli/docs.json"
-	disk.Files[stampPath] = docsStampJSON("different", "9.0.0", ".simple/context/guide.md")
+	stampPath := "/repo/.agents/.cli/docs.json"
+	disk.Files[stampPath] = docsStampJSON("different", "9.0.0", ".agents/skills/guide/SKILL.md")
 	before := make(map[string][]byte, len(disk.Files))
 	for name, content := range disk.Files {
 		before[name] = append([]byte(nil), content...)
@@ -509,7 +507,7 @@ func TestDocsUpdateRefusesStampFromNewerVersion(t *testing.T) {
 func TestDocsReminderSilentWhenStampIsNewer(t *testing.T) {
 	disk := &fsx.MockFileSystem{Files: map[string][]byte{
 		"/repo/simple.scl":                     []byte("workspace"),
-		"/repo/.simple/context/.cli/docs.json": docsStampJSON("newer-docs", "9.0.0"),
+		"/repo/.agents/.cli/docs.json": docsStampJSON("newer-docs", "9.0.0"),
 	}}
 	out := new(bytes.Buffer)
 	announceDocsUpdateTo(out, "2.0.0", false, true, "", "simple build", disk,
@@ -553,7 +551,7 @@ func TestDocsUpdateLeavesStampWhenNothingChanged(t *testing.T) {
 	for _, file := range files {
 		paths = append(paths, file.Path)
 	}
-	stampPath := "/repo/.simple/context/.cli/docs.json"
+	stampPath := "/repo/.agents/.cli/docs.json"
 	disk.Files[stampPath] = docsStampJSON(fingerprint, "1.0.0", paths...)
 	before := append([]byte(nil), disk.Files[stampPath]...)
 	out := new(bytes.Buffer)
@@ -577,7 +575,7 @@ func TestDocsUpdateRewritesStampWhenFileListDiffers(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DocumentationFiles() error = %v", err)
 	}
-	stampPath := "/repo/.simple/context/.cli/docs.json"
+	stampPath := "/repo/.agents/.cli/docs.json"
 	disk.Files[stampPath] = docsStampJSON(scaffold.FingerprintDocumentationFiles(files), "1.0.0", files[0].Path)
 	if err := runDocsUpdate(new(bytes.Buffer), docsUpdateDeps{
 		fsys: disk, templates: templates, cwd: "/repo", cliVersion: "2.0.0",
@@ -598,10 +596,9 @@ func TestDocsUpdateLeavesRootFilesAlone(t *testing.T) {
 	base := docsTestDisk(t, templates)
 	base.Files["/repo/AGENTS.md"] = []byte("team-owned AGENTS")
 	base.Files["/repo/.cursorrules"] = []byte("team-owned cursor rules")
-	base.Files["/repo/.simple/context/.cli/AGENTS.template.md"] = []byte("old root reference")
-	base.Files["/repo/.simple/context/.cli/cursorrules.template"] = []byte("old cursor reference")
-	base.Files["/repo/.simple/context/.cli/docs.json"] = docsStampJSON("old fingerprint", "1.0.0",
-		".simple/context/.cli/AGENTS.template.md", ".simple/context/.cli/cursorrules.template")
+	base.Files["/repo/.agents/.cli/AGENTS.template.md"] = []byte("old root reference")
+	base.Files["/repo/.agents/.cli/docs.json"] = docsStampJSON("old fingerprint", "1.0.0",
+		".agents/.cli/AGENTS.template.md")
 	disk := &docsRootAccessFS{MockFileSystem: base}
 	deps := docsUpdateDeps{fsys: disk, templates: templates, cwd: "/repo", cliVersion: "2.0.0"}
 	out := new(bytes.Buffer)
@@ -615,8 +612,7 @@ func TestDocsUpdateLeavesRootFilesAlone(t *testing.T) {
 		t.Errorf(".cursorrules = %q, want team content", got)
 	}
 	for path, want := range map[string]string{
-		"/repo/.simple/context/.cli/AGENTS.template.md":   "current agents",
-		"/repo/.simple/context/.cli/cursorrules.template": "current cursor rules",
+		"/repo/.agents/.cli/AGENTS.template.md": "current agents",
 	} {
 		if got := string(disk.Files[path]); got != want {
 			t.Errorf("reference copy %s = %q, want %q", path, got, want)
@@ -625,7 +621,7 @@ func TestDocsUpdateLeavesRootFilesAlone(t *testing.T) {
 	if len(disk.accessed) != 0 {
 		t.Errorf("root guidance files were accessed: %v", disk.accessed)
 	}
-	const closing = "AGENTS.md and .cursorrules are your team's own files and were not changed. Current templates are in .simple/context/.cli/AGENTS.template.md and .simple/context/.cli/cursorrules.template.\n"
+	const closing = "AGENTS.md is your team's own file and was not changed. Current template is in .agents/.cli/AGENTS.template.md.\n"
 	if !strings.HasSuffix(out.String(), closing) {
 		t.Errorf("first run output does not end with root template guidance: %q", out.String())
 	}
@@ -653,39 +649,39 @@ func TestDocsUpdateRefusesPathsOutsideRepository(t *testing.T) {
 			configure: func(t *testing.T, disk *docsMappedFS) {
 				disk.links["/repo/.agent"] = "/outside/agent"
 				disk.Files["/outside/agent/victim"] = []byte("keep outside victim")
-				disk.Files["/repo/.simple/context/.cli/docs.json"] = docsStampJSON("old", "1.0.0", ".agent/victim")
+				disk.Files["/repo/.agents/.cli/docs.json"] = docsStampJSON("old", "1.0.0", ".agent/victim")
 			},
 			wantPath: ".agent/victim",
 		},
 		{
 			name: "shipped file link leads outside",
 			configure: func(t *testing.T, disk *docsMappedFS) {
-				disk.links["/repo/.simple/context/guide.md"] = "/outside/guide.md"
+				disk.links["/repo/.agents/skills/guide/SKILL.md"] = "/outside/guide.md"
 				disk.Files["/outside/guide.md"] = []byte("outside target")
 			},
-			wantPath: ".simple/context/guide.md",
+			wantPath: ".agents/skills/guide/SKILL.md",
 		},
 		{
 			name: "stamp link leads outside",
 			configure: func(t *testing.T, disk *docsMappedFS) {
-				disk.links["/repo/.simple/context/.cli/docs.json"] = "/outside/docs.json"
+				disk.links["/repo/.agents/.cli/docs.json"] = "/outside/docs.json"
 				disk.Files["/outside/docs.json"] = docsStampJSON("old", "1.0.0")
 			},
-			wantPath: ".simple/context/.cli/docs.json",
+			wantPath: ".agents/.cli/docs.json",
 		},
 		{
 			name: "dangling shipped file link",
 			configure: func(t *testing.T, disk *docsMappedFS) {
-				disk.links["/repo/.agent/skills/tool/SKILL.md"] = "/outside/missing"
+				disk.links["/repo/.agents/skills/tool/SKILL.md"] = "/outside/missing"
 			},
-			wantPath: ".agent/skills/tool/SKILL.md",
+			wantPath: ".agents/skills/tool/SKILL.md",
 		},
 		{
 			name: "cannot resolve shipped file",
 			configure: func(_ *testing.T, disk *docsMappedFS) {
-				disk.evalErrorPath = "/repo/.simple/context/guide.md"
+				disk.evalErrorPath = "/repo/.agents/skills/guide/SKILL.md"
 			},
-			wantPath: ".simple/context/guide.md",
+			wantPath: ".agents/skills/guide/SKILL.md",
 		},
 		{
 			name: "cannot resolve repository root",
@@ -697,7 +693,7 @@ func TestDocsUpdateRefusesPathsOutsideRepository(t *testing.T) {
 		{
 			name: "managed folder links inside repository",
 			configure: func(_ *testing.T, disk *docsMappedFS) {
-				disk.links["/repo/.agent"] = "/repo/inside-agent"
+				disk.links["/repo/.agents"] = "/repo/inside-agent"
 			},
 			inside: true,
 		},
@@ -771,7 +767,7 @@ func TestRunDocsUpdateJSONChanges(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &result); err != nil {
 		t.Fatalf("invalid JSON result: %v", err)
 	}
-	if result.UpToDate || !containsString(result.Updated, ".simple/context/guide.md") || !containsString(result.Updated, ".simple/context/.cli/docs.json") {
+	if result.UpToDate || !containsString(result.Updated, ".agents/skills/guide/SKILL.md") || !containsString(result.Updated, ".agents/.cli/docs.json") {
 		t.Errorf("result = %+v, want updated docs and a stale result", result)
 	}
 }
@@ -838,7 +834,7 @@ func TestRunDocsUpdateSkipsUnremovableStampEntries(t *testing.T) {
 		{
 			name:       "stamp lists itself",
 			stampPath:  scaffold.DocumentationStampPath,
-			wantRetain: []string{"/repo/.simple/context/.cli/docs.json"},
+			wantRetain: []string{"/repo/.agents/.cli/docs.json"},
 		},
 	}
 
@@ -846,13 +842,13 @@ func TestRunDocsUpdateSkipsUnremovableStampEntries(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			templates := docsTestTemplates()
 			base := docsTestDisk(t, templates)
-			base.Files["/repo/.simple/context/guide.md"] = []byte("old guidance")
-			base.Files["/repo/.simple/context/.cli/docs.json"] = docsStampJSON("previous", "1.0.0", tt.stampPath, ".agent/obsolete.md")
+			base.Files["/repo/.agents/skills/guide/SKILL.md"] = []byte("old guidance")
+			base.Files["/repo/.agents/.cli/docs.json"] = docsStampJSON("previous", "1.0.0", tt.stampPath, ".agent/obsolete.md")
 			base.Files["/repo/.agent/obsolete.md"] = []byte("old obsolete guidance")
 			base.Files["/repo/.agent/unlisted.md"] = []byte("local guidance")
 			base.Files["/repo/package.json"] = []byte("local package settings")
 			for _, retained := range tt.wantRetain {
-				if retained != "/repo/.simple/context/.cli/docs.json" {
+				if retained != "/repo/.agents/.cli/docs.json" {
 					base.Files[retained] = []byte("must remain")
 				}
 			}
@@ -872,7 +868,7 @@ func TestRunDocsUpdateSkipsUnremovableStampEntries(t *testing.T) {
 			if err := runDocsUpdate(out, deps, false); err != nil {
 				t.Fatalf("runDocsUpdate() error = %v", err)
 			}
-			if got := string(base.Files["/repo/.simple/context/guide.md"]); got != "current guidance" {
+			if got := string(base.Files["/repo/.agents/skills/guide/SKILL.md"]); got != "current guidance" {
 				t.Errorf("guide = %q, want updated content", got)
 			}
 			if _, ok := base.Files["/repo/.agent/obsolete.md"]; ok {
@@ -884,14 +880,14 @@ func TestRunDocsUpdateSkipsUnremovableStampEntries(t *testing.T) {
 				}
 			}
 			var stamp scaffold.DocumentationStamp
-			if err := json.Unmarshal(base.Files["/repo/.simple/context/.cli/docs.json"], &stamp); err != nil {
+			if err := json.Unmarshal(base.Files["/repo/.agents/.cli/docs.json"], &stamp); err != nil {
 				t.Fatalf("new documentation stamp is invalid: %v", err)
 			}
 			if stamp.CLIVersion != "2.0.0" {
 				t.Errorf("stamp CLI version = %q, want 2.0.0", stamp.CLIVersion)
 			}
 			for _, removed := range fsys.removed {
-				if removed == "/repo/.simple/context/.cli/docs.json" {
+				if removed == "/repo/.agents/.cli/docs.json" {
 					t.Error("documentation stamp was removed after listing itself in the old stamp")
 				}
 			}
@@ -905,7 +901,7 @@ func TestRunDocsUpdateSkipsUnremovableStampEntries(t *testing.T) {
 func TestRunDocsUpdateStampReadFails(t *testing.T) {
 	templates := docsTestTemplates()
 	base := docsTestDisk(t, templates)
-	stampPath := "/repo/.simple/context/.cli/docs.json"
+	stampPath := "/repo/.agents/.cli/docs.json"
 	base.Files[stampPath] = docsStampJSON("unreadable", "1.0.0")
 	disk := &docsFailureFS{MockFileSystem: base, readFailurePath: stampPath}
 	err := runDocsUpdate(new(bytes.Buffer), docsUpdateDeps{
@@ -925,9 +921,9 @@ func TestRunDocsUpdateFilesystemErrors(t *testing.T) {
 		{
 			name: "shipped doc read fails",
 			fs: func(t *testing.T, templates *fstest.MapFS) docsUpdateFS {
-				return &docsFailureFS{MockFileSystem: docsTestDisk(t, templates), readFailurePath: "/repo/.simple/context/guide.md"}
+				return &docsFailureFS{MockFileSystem: docsTestDisk(t, templates), readFailurePath: "/repo/.agents/skills/guide/SKILL.md"}
 			},
-			want: "failed to read documentation .simple/context/guide.md",
+			want: "failed to read documentation .agents/skills/guide/SKILL.md",
 		},
 		{
 			name: "documentation directory creation fails",
@@ -970,11 +966,11 @@ func TestRunDocsUpdateFilesystemErrors(t *testing.T) {
 func TestRunDocsUpdateMalformedStampDoesNotRemoveFiles(t *testing.T) {
 	disk := &fsx.MockFileSystem{Files: map[string][]byte{
 		"/repo/simple.scl":                           []byte("workspace"),
-		"/repo/.simple/context/.cli/docs.json":       []byte("not json"),
+		"/repo/.agents/.cli/docs.json":       []byte("not json"),
 		"/repo/.agent/team.md":                       []byte("team file"),
 		"/repo/AGENTS.md":                            []byte("current agents"),
 		"/repo/.cursorrules":                         []byte("current cursor rules"),
-		"/repo/.simple/context/guide.md":             []byte("current guidance"),
+		"/repo/.agents/skills/guide/SKILL.md":             []byte("current guidance"),
 		"/repo/.simple/context/nested/reference.txt": []byte("nested guidance"),
 		"/repo/.agent/skills/tool/SKILL.md":          []byte("current skill"),
 	}}
@@ -1043,7 +1039,7 @@ func TestInitStampMakesDocsReminderSilent(t *testing.T) {
 
 func TestDocsUpdateWritesStampAndStopsReminder(t *testing.T) {
 	templates := docsTestTemplates()
-	(*templates)["templates/context/guide.md"] = &fstest.MapFile{Data: []byte("changed shipped guidance")}
+	(*templates)["templates/agent/skills/guide/SKILL.md"] = &fstest.MapFile{Data: []byte("changed shipped guidance")}
 	previousFingerprint := "previous"
 	documentationFiles, err := scaffold.DocumentationFiles(templates)
 	if err != nil {
@@ -1054,7 +1050,7 @@ func TestDocsUpdateWritesStampAndStopsReminder(t *testing.T) {
 		"/repo/simple.scl":                     []byte("workspace"),
 		"/repo/AGENTS.md":                      []byte("current agents"),
 		"/repo/.cursorrules":                   []byte("current cursor rules"),
-		"/repo/.simple/context/.cli/docs.json": docsStampJSON(previousFingerprint, "1.0.0"),
+		"/repo/.agents/.cli/docs.json": docsStampJSON(previousFingerprint, "1.0.0"),
 	}}
 	reminder := new(bytes.Buffer)
 	announceDocsUpdateTo(reminder, "2.0.0", false, true, "", "simple build", disk,
@@ -1118,7 +1114,7 @@ func TestAnnounceDocsUpdateTo(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			files := map[string][]byte{}
 			if tt.stamp != nil {
-				files["/repo/.simple/context/.cli/docs.json"] = tt.stamp
+				files["/repo/.agents/.cli/docs.json"] = tt.stamp
 			}
 			if !tt.outside {
 				files["/repo/simple.scl"] = []byte("workspace")
@@ -1156,8 +1152,9 @@ func TestManagedDocumentationPath(t *testing.T) {
 		path string
 		want bool
 	}{
+		{path: ".agents/skills/tool/SKILL.md", want: true},
 		{path: ".agent/skills/tool/SKILL.md", want: true},
-		{path: ".simple/context/guide.md", want: true},
+		{path: ".agents/skills/guide/SKILL.md", want: true},
 		{path: "../x"},
 		{path: "AGENTS.md"},
 		{path: ".agent/../AGENTS.md"},
@@ -1226,5 +1223,30 @@ func TestDocsUpdateSummary(t *testing.T) {
 				t.Errorf("docsUpdateSummary(%d, %d) = %q, want %q", tt.updated, tt.removed, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestRunDocsUpdateMigratesLegacyStampAndCleansOldFiles(t *testing.T) {
+	templates := docsTestTemplates()
+	disk := &fsx.MockFileSystem{Files: map[string][]byte{
+		"/repo/simple.scl":                     []byte("workspace"),
+		"/repo/AGENTS.md":                      []byte("team agents"),
+		"/repo/.simple/context/old-guide.md":   []byte("legacy guide"),
+		"/repo/.agent/rules/old-rule.md":       []byte("legacy rule"),
+		"/repo/.simple/context/.cli/docs.json": docsStampJSON("legacy", "1.0.0", ".simple/context/old-guide.md", ".agent/rules/old-rule.md"),
+	}}
+	out := new(bytes.Buffer)
+	if err := runDocsUpdate(out, docsUpdateDeps{fsys: disk, templates: templates, cwd: "/repo", cliVersion: "2.0.0"}, false); err != nil {
+		t.Fatalf("runDocsUpdate() error = %v", err)
+	}
+	for _, gone := range []string{"/repo/.simple/context/old-guide.md", "/repo/.agent/rules/old-rule.md", "/repo/.simple/context/.cli/docs.json"} {
+		if _, ok := disk.Files[gone]; ok {
+			t.Errorf("legacy file %s was not removed during migration", gone)
+		}
+	}
+	for _, present := range []string{"/repo/.agents/.cli/docs.json", "/repo/.agents/skills/tool/SKILL.md"} {
+		if _, ok := disk.Files[present]; !ok {
+			t.Errorf("migrated file %s was not written", present)
+		}
 	}
 }
