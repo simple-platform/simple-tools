@@ -1,0 +1,14 @@
+{
+  "name": "simple-tools",
+  "owner": {
+    "name": "Simple Platform"
+  },
+  "description": "Public Simple Platform developer tools and the platform agent-skills plugin for building apps with Simple CLI, SCL, Actions, Record Behaviors, Spaces, and Agents.",
+  "plugins": [
+    {
+      "name": "platform",
+      "source": "./tools/simple-cli/internal/scaffold/templates/agent",
+      "description": "Public skills for building Simple Platform applications: SCL data modeling, GraphQL queries, Actions, Record Behaviors, Spaces, UI Kit design, Agents, CLI workflows, and testing."
+    }
+  ]
+}

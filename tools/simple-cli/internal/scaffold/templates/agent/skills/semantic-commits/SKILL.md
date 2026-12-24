@@ -1,47 +1,23 @@
 ---
 name: semantic-commits
-description: Guide to writing standard, parseable commit messages (Conventional Commits).
+description: Formats Conventional Commits messages and PR titles that pass Simple Platform commitlint and .githooks gates. Use when committing changes or opening pull requests.
 ---
-# Semantic Commits Skill
 
-## 1. The Philosophy
-We use **Conventional Commits** to generate changelogs and determine SemVer bumps automatically. A commit message has three parts:
-`type(scope): description`
+# Semantic commits and PR titles
 
-## 2. Commit Types
-Choose the correct type based on your change:
+## Formatting rules (all repositories)
 
-| Type | Meaning | SemVer Impact |
-| :--- | :--- | :--- |
-| **`feat`** | A new feature | **MINOR** |
-| **`fix`** | A bug fix | **PATCH** |
-| **`docs`** | Documentation only | PATCH |
-| **`style`** | Formatting (white-space, etc) | PATCH |
-| **`refactor`** | Code change that neither fixes a bug nor adds a feature | PATCH |
-| **`perf`** | Code change that improves performance | PATCH |
-| **`test`** | Adding missing tests or correcting existing tests | PATCH |
-| **`chore`** | Build process, aux tools, dependency updates | PATCH |
+Every commit header and PR title must follow `type(scope): subject` (or `type: subject` where scope is optional):
 
-## 3. Formatting Rules
-1.  **Scope (Optional):** The component being changed (e.g., `auth`, `orders`, `cli`).
-2.  **Description:** concise, imperative mood ("add" not "added").
-3.  **Body (Optional):** Context, motivation, and references (breaking changes go here).
+1. **Max header length:** `<= 72` characters total.
+2. **Case & punctuation:** Lowercase `type`, lowercase `subject` after `: `, and **no trailing period**.
+3. **Types:** `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`.
+4. **Never bypass hooks:** Never pass `--no-verify`. If `.githooks` cannot find `node`, `npx`, or `simple`, run Git inside `devbox shell`.
 
-## 4. Examples
+## Repository-specific commitlint rules
 
-**Feature:**
-```text
-feat(billing): add stripe webhook handler
-```
+Always check `commitlint.config.*` at the repository root when present:
 
-**Bug Fix:**
-```text
-fix(validation): allow international phone numbers
-```
-
-**Breaking Change:**
-```text
-feat(api): remove legacy search endpoint
-
-BREAKING CHANGE: The /api/search endpoint has been removed. Use /api/v2/search instead.
-```
+- **`simple` monorepo:** `scope` is **required**, and the **first word** of `subject` must be one of: `add`, `bump`, `document`, `extract`, `fix`, `move`, `refactor`, `remove`, `rename`, `resolve`, `revert`, `simplify`, `update` (for example `docs(public-web): update scl relationship reference`).
+- **`simple-sdks`:** `scope` is **required** and must be one of: `sdk-ts`, `sdk-space`, `sdk-rust`, `sdk-ui`, `sdk-go`, `sdk-py`, `repo`, `deps`, `deps-dev` (for example `feat(sdk-ui): add DataGrid column pinning`).
+- **App workspaces (`simple init`):** Use the app ID or subsystem as scope (for example `feat(com.acme.crm): add invoice approval action`).

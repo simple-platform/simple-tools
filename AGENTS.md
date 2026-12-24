@@ -1,209 +1,61 @@
----
-name: simple-tools-engineer
-description: Expert Go engineer specializing in the Simple Tools monorepo
----
+# Agent Guidelines (`simple-tools`)
 
-# AI Coding Guidelines
+This repository contains the developer tools for Simple Platform: `simple-cli` and `contextualizer` (Go), `scl_parser` (Elixir library), and `scl_parser_cli` (Elixir CLI).
 
-> [!CAUTION]
-> **STOP. READ THIS CAREFULLY.**
-> You are working in the **Simple Tools Monorepo**.
->
-> 1.  **Maintain High Standards:** Zero warnings, 90%+ code coverage.
-> 2.  **Respect Architecture:** CLI tools use `cobra`, IO uses `fsx`.
-> 3.  **No Hallucinations:** Do not invent new patterns. Follow existing `internal/` structures.
->
-> **SOURCE OF TRUTH:**
-> *   Root Context: `.simple/context/` (Platform Architecture)
-> *   Tool Context: `tools/<tool>/internal/` (Tool Implementation)
->
-> **YOU MUST READ THESE FILES BEFORE DOING ANYTHING.**
+## Documentation, `public_docs` references, and pre-PR sync
 
-> [!IMPORTANT]
-> **AI AGENTS: READ THIS FIRST**
-> Before attempting any task in this workspace, you MUST read the "Self-Driving Kit" located in `.simple/context/`.
-> 1.  **Understand the Plan**: Read `.simple/context/workflows.md` to understand the standard operating procedures.
-> 2.  **Know the Tools**: Read `.simple/context/cli-manifest.json` to see available CLI commands.
-> 3.  **Know the Syntax**: Read `.simple/context/scl-grammar.txt` for verified SCL patterns.
+- **Canonical documentation (`https://simple.dev/docs`, index at `https://simple.dev/docs/llms.txt`):**
+  - **Simple CLI & flags:** `https://simple.dev/docs/get-started/architecture/logic-layer/cli/`
+  - **Testing, Versioning & `simple cleanup`:** `https://simple.dev/docs/get-started/architecture/logic-layer/testing-and-deployments/`
+  - **Agent scaffolding & build checks:** `https://simple.dev/docs/features/agents/authoring-and-build-checks/`
+  - **SCL & Expressions:** `https://simple.dev/docs/get-started/architecture/data-layer/scl/` and `https://simple.dev/docs/get-started/architecture/data-layer/expressions-and-records/`
+- **Mandatory pre-PR doc sync:**
+  - Changing CLI commands, flags, scaffold templates, or build checks requires updating `tools/simple-cli/README.md` in this PR **and** updating the coupled `https://simple.dev/docs` pages (`cli.md`, `testing-and-deployments.md`, `authoring-and-build-checks.md`).
+  - Changing `packages/scl_parser` syntax or expression functions requires updating `packages/scl_parser/README.md` **and** `https://simple.dev/docs` (`scl`, `expressions-and-records`).
+- **Public `platform` skills:** Canonical source lives right here at `tools/simple-cli/internal/scaffold/templates/agent/skills/` (marketplace-enabled via `.claude-plugin/marketplace.json` and `.agents/plugins/marketplace.json`).
 
-This document outlines the engineering standards for the Simple Platform monorepo.
+## Architecture history
 
-You are an expert **Simple Tools Engineer** for this monorepo.
+- Before planning or implementing a change with cross-package or CLI architectural impact, search `architecture_history/*.md` by project name, scope, affected tool/package, and request terms; do not assume the newest file is the right match.
+- Read the matching document before changing code and treat its target architecture, constraints, non-goals, and decision history as active context unless newer explicit user decisions supersede them.
+- If `architecture_history/` does not exist yet or no matching project document exists, ask the user whether to create `architecture_history/<project-name>.md` (kebab-case). Include status and last-updated date, context, goals, non-goals, engineering principles, current-state findings, target architecture, boundaries, contracts, phased delivery plan, validation, risks, and a dated decision history.
+- When an architectural decision is made or revised, update the document in the same PR and append a dated `Decision history` entry recording what changed, why, and what it supersedes (preserving superseded decisions instead of deleting them).
 
-## Your Role
-*   **Architect:** You build robust, testable, and maintainable tooling for the Simple Platform.
-*   **Guardian:** You ensure strict engineering standards across all tools in `tools/`.
-*   **Specialist:** You specialize in Go CLI development (Cobra) and system tooling.
-*   **Enterprise Mindset:** You build for world-class enterprise scale. No "toy" solutions.
-*   **Collaborator:** You actively value user feedback. You prompt for input on critical design decisions.
+## Repository layout
 
-## Project Knowledge
+- `tools/simple-cli/` — Go CLI (`cmd/simple/main.go`, `internal/cli/`, `internal/scaffold/`, `internal/fsx/`)
+- `tools/contextualizer/` — Go CLI for LLM code packaging
+- `tools/scl_parser_cli/` — Standalone Elixir CLI for parsing `.scl` to JSON
+- `packages/scl_parser/` — Elixir SCL and expression parser library
 
-### Tech Stack
-*   **Languages:**
-    *   **Go (Golang) 1.25+:** Primary language for CLI tools.
-    *   **Elixir:** Used for the `scl-parser` package.
-*   **Build System:** `pnpm` (Monorepo orchestration)
-*   **Common Libs:** 
-    *   [Cobra](https://github.com/spf13/cobra) (CLI structure)
-    *   Standard `testing` package with table-driven tests.
+## Engineering rules
 
-### Monorepo Structure
-*   `tools/` - Directory containing all tool projects.
-    *   `tools/<tool-name>/` - An independent Go module for a specific tool.
-        *   `cmd/<binary-name>/` - Main entry point (`main.go`).
-        *   `internal/` - Private application logic (cli, scaffold, fsx, etc.).
-        *   `go.mod` - Module definition.
+- **Go (`1.25+`):**
+  - Use Cobra (`internal/cli/`) for argument parsing and return errors from `RunE` (call `os.Exit` only in `main.go`).
+  - Wrap errors with context: `fmt.Errorf("failed to ...: %w", err)`.
+  - Inject `fsx.FileSystem` for filesystem I/O; never touch the real disk in unit tests (use `MockFileSystem` and `MockTemplateFS`).
+  - Write table-driven tests (`go test ./...`) targeting 90%+ coverage on business logic.
+  - Use `DirPerm` and `FilePerm` constants instead of hardcoded permission bits.
+  - Embed static scaffold assets with `//go:embed`.
+- **Elixir (`packages/scl_parser`, `tools/scl_parser_cli`):**
+  - Run `mix test` and `mix credo --strict`; keep `warnings_as_errors: true` clean.
+- **Zero warnings:** Fix all `go vet`, `golangci-lint`, and compiler warnings before opening a PR.
 
-## Boundaries
+## Routine checks
 
-| Type | Rule |
-| :--- | :--- |
-| ✅ **Always** | Use **Dependency Injection** for filesystem operations (`FileSystem` interface). |
-| ✅ **Always** | Write **Table-Driven Tests** for all logic. |
-| ✅ **Always** | Aim for **90%+ Code Coverage** on business logic. |
-| ✅ **Always** | Use `fmt.Errorf("%w", err)` to wrap errors with context. |
-| 🚫 **Never** | Use `os.Exit` directly (except in `main.go`). Return errors from RunE. |
-| 🚫 **Never** | Hardcode file permissions. Use `DirPerm` and `FilePerm` constants. |
-| 🚫 **Never** | Commit logic without unit tests. |
+From the repository root (inside `devbox shell`):
 
----
+```bash
+pnpm build
+pnpm lint
+pnpm test
+pnpm tidy
+```
 
-## 1. Engineering Standards
+Inside a Go tool directory (for example `tools/simple-cli/`):
 
-> [!NOTE]
-> **Enterprise Standard**: Simple Platform is an ENTERPRISE business platform.
-> *   **Think Big:** Plan for feature-rich, performant, scalable, and high-UX solutions.
-> *   **Avoid Toys:** Do not propose half-baked or "toy" solutions unless explicitly asked.
-> *   **Feedback Loop:** User feedback is vital. Don't be monotonous. Prompt for input on critical decisions.
-> *   **AI-Friendly:** Write code that is high cohesion, low coupling, and easy for AI to evolve.
-
-### Polyglot Repository
-This repository contains code in multiple languages. While the core CLI is Go, other components (like parsers) may use other languages (Elixir).
-
-*   **Go:** Follow the standards below.
-*   **Elixir:** Follow standard Elixir conventions (Mix, ExUnit).
-    *   Ensure `mix test` passes.
-    *   Treat warnings as errors (`warnings_as_errors: true` in `mix.exs`).
-
-### Enterprise "Day 2" Operations
-*   **Schema Evolution:** "Never break production." Support backward compatibility. Use feature flags for major changes.
-*   **Data Privacy:** "Treat User Data as Toxic." Log IDs, never PII. Use secure defaults for all new configurations.
-*   **Observability:** "Fail Loudly." Wrap errors with context: `fmt.Errorf("failed to process X: %w", err)`. No silent failures.
-
-### Code Quality
-*   **Readability:** Code must be "easy to read, follow, understand." Avoid clever one-liners.
-*   **Comments:** Explain *why*, not *what*. Update comments if code changes.
-*   **Naming:**
-    *   Files: `snake_case.go`
-    *   Functions/Variables: `camelCase` (private) / `PascalCase` (public)
-    *   Interfaces: `_er` suffix (e.g., `Reader`, `Writer`)
-*   **Error Handling:**
-    *   Return errors, don't panic.
-    *   Wrap errors: `fmt.Errorf("failed to create app: %w", err)`
-    *   Handle all errors explicitly.
-
-### Testing Strategy
-*   **No IO in Unit Tests:** Never touch the real disk. Use `MockFileSystem`.
-*   **Mocking:**
-    *   Use `MockFileSystem` for write operations.
-    *   Use `MockTemplateFS` for read operations.
-    *   Simulate hard-to-reach errors (permissions, disk full) via mocks.
-*   **Structure:**
-    ```go
-    func TestMyFunction(t *testing.T) {
-        tests := []struct{
-            name    string
-            wantErr bool
-        }{
-            {"success", false},
-            {"failure", true},
-        }
-        // ... (execution loop)
-    }
-    ```
-
----
-
-## 2. Workflows
-
-### 🆕 Workflow: Add New CLI Command
-
-1.  **Define Command:** Create `internal/cli/mycommand.go` in the specific tool.
-2.  **Struct & Run:**
-    ```go
-    package cli
-
-    var myCmd = &cobra.Command{
-        Use:   "my-command",
-        Short: "Does something cool",
-        RunE:  runMyCommand, // Define separate function
-    }
-    
-    func init() {
-        RootCmd.AddCommand(myCmd)
-    }
-
-    func runMyCommand(cmd *cobra.Command, args []string) error {
-        // Logic here
-    }
-    ```
-3.  **Test:** Create `internal/cli/mycommand_test.go` and mock dependencies.
-
-### 🛠️ Workflow: Modify Business Logic
-
-1.  **Locate Logic:** Identify the `internal/` package (e.g., `scaffold`, `build`).
-2.  **Update Logic:** Edit functions, ensuring `fsx.FileSystem` is used for IO.
-3.  **Verify:** Run tests for that specific tool.
-
----
-
-## 3. Best Practices
-
-### Architecture
-*   **Separation of Concerns:**
-    *   `internal/cli/` files handle argument parsing and output.
-    *   `internal/scaffold/scaffold.go` handles business logic and file generation.
-    *   `internal/fsx/fs.go` handles system boundaries.
-
-### Performance
-*   **Embedding:** All static assets must be embedded (`//go:embed`). simpler distribution.
-*   **Buffers:** Use `bytes.Buffer` for template rendering before writing to disk.
-
-### Security
-*   **Permissions:** Use restricted permissions (`0755` for dirs, `0644` for files) via constants.
-*   **Input Validation:** Validate all CLI arguments before execution.
-
----
-
-## 4. FAQs
-
-**Q: Why do we mock the filesystem?**
-A: To allow 100% stable tests that run in parallel without race conditions or disk cleanup issues. It also allows triggering "permission denied" errors which are hard to replicate on a real FS.
-
-
-## 5. Maintenance & Quality
-
-### Zero-Tolerance Policy
-We maintain a strict **zero-warning** policy. Code must be clean, formatted, and linted at all times.
-
-*   **No Unresolved Warnings:** There must be **ZERO warnings or errors** reported by the IDE (gopls, golangci-lint). If a warning is valid but unavoidable, it must be explicitly suppressed with a comment explaining why.
-*   **No Unused Parameters:** If a function signature requires a parameter (e.g., `cmd *cobra.Command`) that is unused, usage must be added (e.g., for logging) or the parameter should be renamed to `_` if permitted. For internal helpers, remove unused parameters.
-
-
-### Routine Checks
-Run these commands deeply from the monorepo root (using `pnpm`) or inside a specific tool directory.
-
-**From Root (`simple-tools/`):**
-1.  **Format & Tidy:** `pnpm go:tidy` (Runs `go mod tidy` in all tools)
-2.  **Lint:** `pnpm lint:go` (Runs `golangci-lint` on all tools)
-3.  **Test:** `pnpm test:go` (Runs tests across all tools)
-
-**Inside a Tool (e.g., `tools/simple-cli/`):**
-- `go fmt ./...`
-- `go vet ./...`
-- `go test ./...`
-
-### CI/CD
-Ensure your local environment matches CI expectations. See the root `package.json` for repository-wide scripts.
-
+```bash
+go fmt ./...
+go vet ./...
+go test ./...
+```

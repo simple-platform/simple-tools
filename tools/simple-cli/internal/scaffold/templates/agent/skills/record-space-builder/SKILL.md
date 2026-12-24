@@ -1,6 +1,6 @@
 ---
 name: record-space-builder
-description: Create or revise Simple record Spaces that compose platform record workflows with tabs, header actions, managed forms, and shared theming.
+description: Builds or updates Simple Record Spaces that compose managed forms, tabs, header actions, and shared theming. Use when creating a custom record detail workspace.
 ---
 
 # Record Space Builder
@@ -18,7 +18,7 @@ Use this skill when creating or changing a Space selected by a record view, espe
 ## Workflow
 
 1. Find the app, its `spaces/<name>` package, and the SCL records that declare the Space and bind it to a record view. Read the applicable `AGENTS.md` files. Resolve table and Space identifiers from app metadata and existing records; do not guess physical IDs.
-2. Read the [public Space contracts](https://simple.dev/docs/features/spaces/#configure-a-record-space), [Custom Views](https://simple.dev/docs/features/custom-views/#record-spaces), and installed SDK/UI Kit declarations for the APIs being changed. Check negotiated host capabilities. Platform source may be newer than published customer packages; a sibling platform checkout is not required.
+2. Read [Spaces](https://simple.dev/docs/features/spaces/#configure-a-record-space), [Space UI Kit](https://simple.dev/docs/features/ui-kit/), and [Custom Views](https://simple.dev/docs/features/custom-views/#record-spaces) plus installed SDK/UI Kit declarations. Check negotiated host capabilities. Platform source may be newer than published customer packages; a sibling platform checkout is not required.
 3. Keep the Space bound to the intended record view in SCL. A record `custom_view` names `type record`, the target table, and the app's Space record (commonly via `$app_record("<space-name>")`). The Space itself is declared in the app's Space records. Follow the app's existing pattern and CLI scaffold.
 4. Bootstrap with `connect({ targetOrigin })` from `@simpleplatform/sdk/space`, using the app scaffold's host-origin plumbing. Keep one connection for the Space lifecycle. Do not add a `connectSpace()` alias or infer record context from a URL; use `simple.context` and the negotiated APIs.
 5. In a record Space, resolve the route-owned handle with `await simple.records.current()`. Use its snapshot for display and `update()` / `submit()` for record writes. `current()` is unavailable in standalone context. For a related record, use `simple.records.open({ appId, tableName, recordId })` only when the workflow needs a second independently authorized record; `open()` works in record and standalone Spaces when `records` is negotiated. Opened handles submit independently and live until the Space connection ends; there is no handle `close()` API, and unmounting a form does not close the session.
@@ -38,7 +38,7 @@ Use this skill when creating or changing a Space selected by a record view, espe
 9. Distinguish header buttons from server Actions. There is no public `RecordAction` component. `simple.ui.header.actions.set()` creates a host-rendered button whose callback stays in the Space. `simple.actions.run(name, input)` invokes an Action belonging to the Space's own app; it is not tied to the current record and cannot name another app. Compose them only when needed, for example by calling `simple.actions.run()` from a header button. Do not use an Action or raw data mutation to bypass `record.update()` / `record.submit()` for the managed record.
 10. Use the shared UI Kit theme adapter (`@simpleplatform/ui-kit/theme.css`) and semantic `--simple-*` tokens. Do not add a second tenant theme setting or hard-coded `:root` / `.dark` brand palette. The host theme snapshot is versioned and capability-negotiated; check the SDK and host versions in use before relying on live theme updates or selected fonts. Keep local defaults usable when a host does not negotiate theme v1. Do not build a parallel theme bridge or accept arbitrary font URLs.
 11. Keep Space permissions narrow in its SCL record. Add network, image, style, font, or document origins only for resources the Space itself needs. The platform theme owns its approved font-loading path; do not broaden permissions to make a local palette or arbitrary font URL work.
-12. Validate the behavior at the layer changed: Space tests/build, SDK contract tests, or platform host tests. Use the existing `dev.simple.ui_fixtures` record Space as the end-to-end reference for tabs, actions, managed forms, Activity, and theme adapter usage. For iframe/host changes, verify the deployed SDK and host together because unit tests cannot prove the cross-origin handshake.
+12. Validate the behavior at the layer changed: Space tests/build, SDK contract tests, or platform host tests. Use an existing record Space that exercises tabs, actions, managed forms, Activity, and theme adapter usage as the end-to-end reference. For iframe/host changes, verify the deployed SDK and host together because unit tests cannot prove the cross-origin handshake.
 
 ## Layout, Craftsmanship, and Responsiveness Standards
 
@@ -46,7 +46,7 @@ Record Spaces must follow the platform's visual standards and responsive rules:
 
 1. **Never render double headers:**
    - The platform host shell already renders the breadcrumbs, record title, and primary Save/Submit actions (`simple.ui.header.actions.set`), as well as the host line tabs (`simple.ui.tabs.set`).
-   - **Do NOT render a top-level page header (`<header>` with `h1` or large `h2`) or duplicate tab bar inside the Space iframe.** The Space iframe body must start immediately with the 2-column workspace content. Section headings belong _inside_ their respective cards (`text-sm font-semibold` or `text-base font-semibold`), never spanning the page as an artificial secondary header.
+   - **Do NOT render a top-level page header (`<header>` with `h1` or large `h2`) or duplicate tab bar inside the Space iframe.** The Space iframe body must start immediately with the 2-column workspace content. Section headings belong *inside* their respective cards (`text-sm font-semibold` or `text-base font-semibold`), never spanning the page as an artificial secondary header.
 2. **Do not restrict width:**
    - Do NOT clamp the outer Space container with artificial max-width constraints (such as `max-w-4xl`, `max-w-6xl`, or `max-width: 1400px; margin: 0 auto;`). Always use `width: 100%; max-width: 100%;` (`w-full max-w-none`) so the workspace takes full advantage of widescreen monitors.
 3. **Borderless primary elements (Activity and primary forms):**
@@ -59,9 +59,9 @@ Record Spaces must follow the platform's visual standards and responsive rules:
      - **Record briefing callout card:** High-contrast subtle surface (`var(--simple-color-surface)` with `var(--simple-color-border-subtle)`), icon tag (`✦ Record Briefing` using info status tokens), concise summary of the issue or record state, and revision badge.
      - **High-density KPI summary cards:** 3-card horizontal grid (e.g. Account health, open follow-ups, review target).
      - **Tabbed work sections (driven by host tabs):**
-       - _Overview:_ Briefing, KPI chips, overview details, and related work action dock.
-       - _Record details:_ Form implementation switcher, primary `<RecordForm record={record} />`, secondary comparison session, and document staging example.
-       - _Activity and files:_ Full `<RecordActivity record={record} />` stream with note composer and field change audit timeline.
+       - *Overview:* Briefing, KPI chips, overview details, and related work action dock.
+       - *Record details:* Form implementation switcher, primary `<RecordForm record={record} />`, secondary comparison session, and document staging example.
+       - *Activity and files:* Full `<RecordActivity record={record} />` stream with note composer and field change audit timeline.
    - **Right / Context Inspector Rail (~30%–33% width, sticky):**
      - Stays sticky in the viewport (`lg:sticky lg:top-4`) as the user works through the main stage tabs.
      - **Record properties card:** Status pill, Priority badge (`var(--simple-color-status-warning-*)`), Assignee avatar and name, Stage, and Last Revision.
@@ -99,7 +99,7 @@ Record Spaces must follow the platform's visual standards and responsive rules:
 ## Contract checks
 
 - The current route-record API is `simple.records.current()`; do not revive `simple.record()` or the old `simple.ui.header.setActions()` spelling.
-- `simple.ui.tabs.set()` and `simple.ui.header.actions.set()` work in both Record and Standalone Spaces when negotiated by the host (on mobile, actions render in the host MobileTopBar and overflow Action Sheet). Handle `unavailable` cleanly for older hosts that do not negotiate those capabilities.
+- `simple.ui.tabs.set()` and `simple.ui.header.actions.set()` work in both Record and Standalone Spaces when negotiated by the host (on mobile, actions render in the host `MobileTopBar` and overflow Action Sheet). Handle `unavailable` cleanly for older hosts that do not negotiate those capabilities.
 - Simple owns the canonical record route, shell, header, authorization, and fallback body. A configured Space supplies the custom body below the platform shell; do not rebuild platform navigation or header controls inside the iframe.
 - Host tabs are platform-rendered and URL-backed; their callback updates Space content but does not own route state.
 - The route record remains server-authorized and behavior-aware. Use its handle for edits and submit. Secondary `records.open()` handles do not change `simple.context` or the active route.
@@ -116,6 +116,4 @@ Record Spaces must follow the platform's visual standards and responsive rules:
 - [Spaces](https://simple.dev/docs/features/spaces/#configure-a-record-space), [Custom Views](https://simple.dev/docs/features/custom-views/#record-spaces), [tenant theme](https://simple.dev/docs/features/branding/theme/#create-the-theme-setting).
 - In a platform checkout, use current SDK/UI Kit exports and the latest accepted
   Space decisions; older architecture sections retain superseded APIs.
-- In `simple-apps`, `dev.simple.ui_fixtures/spaces/record-space-smoke` and its KB
-  provide integration examples. Customer repositories use their own app source
-  and installed package declarations.
+- Use the hosted examples at [Spaces](https://simple.dev/docs/features/spaces/) together with your repository's own app source and installed `@simpleplatform/sdk` / `@simpleplatform/ui-kit` declarations.
