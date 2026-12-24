@@ -259,6 +259,11 @@ the result to its `package-lock.json`. `simple build` and `simple test` install
 from that lock with `npm ci --ignore-scripts`. If a folder has no lock file yet,
 its first install uses `npm install --ignore-scripts` and creates one.
 
+On macOS, `simple build` and `simple test` keep one shared copy of each locked
+package set under `~/.simple/cache/npm` and clone it into each folder on APFS.
+Linux and Windows run `npm ci --ignore-scripts` directly with no shared cache.
+Set `SIMPLE_NO_NPM_CACHE=1` to turn the shared cache off on macOS.
+
 ```bash
 simple deps update com.acme.crm/action-name
 simple deps update com.acme.crm

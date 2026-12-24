@@ -50,18 +50,18 @@ func UpdateDependencies(dir string) error {
 }
 
 func installDependencies(dir string, update bool) error {
-	return installDependenciesWithCommand(dir, update, func(name string, args ...string) *exec.Cmd {
+	return installDependenciesWithCommand(context.Background(), dir, update, func(name string, args ...string) *exec.Cmd {
 		return ExecCommandFunc(name, args...)
 	})
 }
 
 func installDependenciesContext(ctx context.Context, dir string, update bool) error {
-	return installDependenciesWithCommand(dir, update, func(name string, args ...string) *exec.Cmd {
+	return installDependenciesWithCommand(ctx, dir, update, func(name string, args ...string) *exec.Cmd {
 		return exec.CommandContext(ctx, name, args...)
 	})
 }
 
-func installDependenciesWithCommand(dir string, update bool, command func(string, ...string) *exec.Cmd) error {
+func installDependenciesWithCommand(ctx context.Context, dir string, update bool, command func(string, ...string) *exec.Cmd) error {
 	fsys := fsx.OSFileSystem{}
 	before, readErr := fingerprint(fsys, dir, packageFiles)
 	beforeManifest, manifestReadErr := fingerprint(fsys, dir, []string{"package.json", ".npmrc"})
@@ -69,6 +69,17 @@ func installDependenciesWithCommand(dir string, update bool, command func(string
 	args, err := dependenciesInstallArgs(fsys, dir, update)
 	if err != nil {
 		return err
+	}
+
+	cacheRoot, cacheEntry := npmCacheEntry(fsys, dir, args[0] == "ci" && !update)
+	if cacheEntry != "" {
+		unlock := lockNpmCacheKey(cacheEntry)
+		defer unlock()
+		if restored, err := restoreFromNpmCache(ctx, fsys, dir, cacheRoot, cacheEntry); err != nil {
+			return err
+		} else if restored {
+			return nil
+		}
 	}
 
 	cmd := command("npm", args...)
@@ -88,6 +99,9 @@ func installDependenciesWithCommand(dir string, update bool, command func(string
 	unchangedFiles := readErr == nil && err == nil && bytes.Equal(before, after)
 	unchangedInstallInputs := args[0] == "install" && manifestReadErr == nil && afterManifestErr == nil && bytes.Equal(beforeManifest, afterManifest)
 	if unchangedFiles || unchangedInstallInputs {
+		if cacheEntry != "" && unchangedFiles {
+			saveToNpmCache(ctx, fsys, dir, cacheRoot, cacheEntry)
+		}
 		_ = RecordInstall(fsys, dir)
 	}
 
@@ -183,6 +197,9 @@ func RecordInstall(fsys fsx.FileSystem, dir string) error {
 	if err != nil {
 		return err
 	}
+	if npmCacheActive() {
+		note = append([]byte(clonedInstallPrefix), note...)
+	}
 
 	// npm creates no node_modules for a package that has nothing to install.
 	modules := filepath.Join(dir, "node_modules")
@@ -205,8 +222,15 @@ func InstalledFromCurrentFiles(fsys fsx.FileSystem, dir string) bool {
 	}
 
 	current, err := fingerprint(fsys, dir, noteFiles)
+	if err != nil {
+		return false
+	}
 
-	return err == nil && bytes.Equal(recorded, current)
+	if npmCacheActive() {
+		return bytes.Equal(recorded, append([]byte(clonedInstallPrefix), current...))
+	}
+
+	return bytes.Equal(bytes.TrimPrefix(recorded, []byte(clonedInstallPrefix)), current)
 }
 
 // fingerprint is a SHA-256 digest of the named files in dir, each taken with
