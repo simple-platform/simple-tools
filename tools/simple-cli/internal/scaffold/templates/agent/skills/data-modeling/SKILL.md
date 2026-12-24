@@ -50,11 +50,12 @@ Derived from `scl-grammar.txt`.
 ### Numeric
 
 - `:integer` (4-byte), `:smallint` (2-byte), `:bigint` (8-byte)
-  - `default 0`, `min 0`, `max 100`
+  - `default 0`
 - `:float` (Real)
 - `:decimal` (Currency/Precision)
   - `digits 10` (Total precision)
   - `decimals 2` (Scale)
+- There is no `min` or `max` on a field. Put a number limit in the table's record behavior, which runs in the form and again on the server.
 
 ### Boolean
 
