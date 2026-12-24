@@ -292,11 +292,11 @@ func TestSpaceTemplatesUseManagedRecordViews(t *testing.T) {
 	if !strings.Contains(pkgContent, `"@simpleplatform/ui-kit"`) {
 		t.Error("space package template must depend on @simpleplatform/ui-kit")
 	}
-	if !strings.Contains(pkgContent, `"@simpleplatform/sdk": "^4.4.0 || ^5.0.0"`) {
-		t.Error("space package template must depend on @simpleplatform/sdk with negotiated host UI support")
+	if !strings.Contains(pkgContent, `"@simpleplatform/sdk": "^5.0.0"`) {
+		t.Error("space package template must start on @simpleplatform/sdk 5, which opens platform pages by typed destination")
 	}
-	if !strings.Contains(pkgContent, `"@simpleplatform/ui-kit": "^0.5.0"`) {
-		t.Error("space package template must depend on the UI Kit release that provides the current managed tile contract")
+	if !strings.Contains(pkgContent, `"@simpleplatform/ui-kit": "^0.6.0"`) {
+		t.Error("space package template must start on @simpleplatform/ui-kit 0.6, the first release made for SDK 5")
 	}
 
 	appSource, err := TemplatesFS.ReadFile("templates/space/src/App.tsx")
