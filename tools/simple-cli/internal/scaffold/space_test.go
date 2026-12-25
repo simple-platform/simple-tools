@@ -34,6 +34,7 @@ func TestCreateSpaceStructure_Success(t *testing.T) {
 			"templates/space/src/styles/theme.css": []byte(`/* theme */`),
 			"templates/space/src/main.tsx":         []byte(`// main`),
 			"templates/space/src/App.tsx":          []byte(`<h1>{{.DisplayNameJSX}}</h1>`),
+			"templates/space/src/vite-env.d.ts":    []byte(`/// <reference types="vite/client" />`),
 			"templates/space/tests/App.test.tsx":   []byte(`// test`),
 			"templates/space/10_spaces.scl":        []byte("set dev_simple_system.space, {{.SpaceNameScl}} { display_name \"{{.DisplayName}}\" }"),
 		},
@@ -194,6 +195,25 @@ func TestSpaceDesignSkillCopiesEmbeddedResourcesUnchanged(t *testing.T) {
 	}
 }
 
+func TestScaffoldedSpaceDeclaresViteClientTypes(t *testing.T) {
+	written := make(map[string][]byte)
+	mockFS := &mockWriteTrackingFS{
+		written: written,
+		statFn:  func(name string) bool { return name == "/root/apps/com.acme.app" },
+	}
+	cfg := SpaceConfig{AppID: "com.acme.app", SpaceName: "my-space", DisplayName: "My Space"}
+	if err := CreateSpaceStructure(mockFS, TemplatesFS, "/root", cfg); err != nil {
+		t.Fatalf("scaffold Space from embedded templates: %v", err)
+	}
+	envTypes, ok := written["/root/apps/com.acme.app/spaces/my-space/src/vite-env.d.ts"]
+	if !ok {
+		t.Fatal("scaffolded Space has no src/vite-env.d.ts; App.tsx reads import.meta.env, so typecheck fails without Vite's client types")
+	}
+	if strings.TrimSpace(string(envTypes)) != `/// <reference types="vite/client" />` {
+		t.Errorf("src/vite-env.d.ts must declare Vite's client types, got: %q", string(envTypes))
+	}
+}
+
 func TestSpaceTemplatesUseUnifiedSDK(t *testing.T) {
 	packageJSON, err := TemplatesFS.ReadFile("templates/space/package.json")
 	if err != nil {
@@ -292,11 +312,11 @@ func TestSpaceTemplatesUseManagedRecordViews(t *testing.T) {
 	if !strings.Contains(pkgContent, `"@simpleplatform/ui-kit"`) {
 		t.Error("space package template must depend on @simpleplatform/ui-kit")
 	}
-	if !strings.Contains(pkgContent, `"@simpleplatform/sdk": "^4.4.0 || ^5.0.0"`) {
-		t.Error("space package template must depend on @simpleplatform/sdk with negotiated host UI support")
+	if !strings.Contains(pkgContent, `"@simpleplatform/sdk": "^5.0.0"`) {
+		t.Error("space package template must start on @simpleplatform/sdk 5, which opens platform pages by typed destination")
 	}
-	if !strings.Contains(pkgContent, `"@simpleplatform/ui-kit": "^0.5.0"`) {
-		t.Error("space package template must depend on the UI Kit release that provides the current managed tile contract")
+	if !strings.Contains(pkgContent, `"@simpleplatform/ui-kit": "^0.6.0"`) {
+		t.Error("space package template must start on @simpleplatform/ui-kit 0.6, the first release made for SDK 5")
 	}
 
 	appSource, err := TemplatesFS.ReadFile("templates/space/src/App.tsx")
@@ -655,6 +675,7 @@ func TestCreateSpaceStructure_RecordsDirError(t *testing.T) {
 			"templates/space/src/styles/theme.css": []byte(`/* theme */`),
 			"templates/space/src/main.tsx":         []byte(`// main`),
 			"templates/space/src/App.tsx":          []byte(`// app`),
+			"templates/space/src/vite-env.d.ts":    []byte(`// env`),
 			"templates/space/tests/App.test.tsx":   []byte(`// test`),
 			"templates/space/10_spaces.scl":        []byte("set dev_simple_system.space, {{.SpaceNameScl}} {}"),
 		},
