@@ -2,11 +2,11 @@
   "input": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
-    "description": "TODO(simple): Say what this work is handed when it starts, then replace the request field with the real fields. Set output to a result shape when the work must answer in fixed fields; null leaves the answer as free text.",
+    "description": "TODO(simple): Say what this work is handed when it starts, then replace the details field with the real fields. Name a field request only when a person starts the task by writing a message: the task waits for that message, so a task your app creates must not have that field. Set output to a result shape when the work must answer in fixed fields; null leaves the answer as free text.",
     "additionalProperties": false,
-    "required": ["request"],
+    "required": ["details"],
     "properties": {
-      "request": {
+      "details": {
         "type": "string",
         "minLength": 1
       }
