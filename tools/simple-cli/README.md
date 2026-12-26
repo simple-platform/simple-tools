@@ -692,6 +692,10 @@ simple new tool com.acme.shop process-data --task-type returns
 The generated persona, playbook, and shape files leave `TODO(simple):` lines to
 replace with your app's details. Run `simple build <app>` to see what is left.
 
+In a shape file, name an input field `request` only when a person starts the
+task by writing a message. The task waits for that message, so a task your app
+creates must not have a `request` field.
+
 ---
 
 ### `simple new behavior`
