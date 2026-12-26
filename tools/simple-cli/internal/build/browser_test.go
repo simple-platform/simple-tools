@@ -16,7 +16,8 @@ import (
 // browserBuild is one TypeScript build with every outside tool replaced: what
 // each compile and optimise was asked to do is recorded, and each writes a
 // small file so the steps after it can read one. A step whose output file is
-// named in failing writes half a file and fails.
+// named in failing writes half a file and fails. The build folder starts with
+// the browser file of an earlier build in it.
 type browserBuild struct {
 	mu        sync.Mutex
 	compiled  map[string]string // output file -> engine file
@@ -73,10 +74,24 @@ func runBrowserBuild(t *testing.T, env, sdkVersion string, failing ...string) (*
 	if err := write(filepath.Join(sdkDir, "package.json"), `{"version":"`+sdkVersion+`"}`); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.MkdirAll(b.buildDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(b.buildDir, BrowserFileName), []byte("earlier build"), 0644); err != nil {
+		t.Fatal(err)
+	}
 
 	m := NewBuildManager(DefaultBuildOptions())
 	m.tools = ToolPaths{Javy: "javy", WasmOpt: "wasm-opt", RuntimePluginSync: "sync.plugin", RuntimePluginAsync: "async.plugin", RuntimePluginBrowser: "browser.plugin"}
 	return b, m.BuildAction(context.Background(), actionDir, nil)
+}
+
+// wantNoBrowserFile fails the test when the build folder holds a browser file.
+func (b *browserBuild) wantNoBrowserFile(t *testing.T) {
+	t.Helper()
+	if _, err := os.Stat(filepath.Join(b.buildDir, BrowserFileName)); !os.IsNotExist(err) {
+		t.Errorf("a browser file was left behind (%v)", err)
+	}
 }
 
 // An action marked for the browser gets the browser file: the server's bundle
@@ -127,6 +142,7 @@ func TestBuildAction_BrowserFileNeedsSDK2(t *testing.T) {
 			if _, made := b.optimised[BrowserFileName]; made {
 				t.Errorf("%s was made for SDK %s", BrowserFileName, version)
 			}
+			b.wantNoBrowserFile(t)
 			if _, made := b.optimised["release.async.wasm"]; !made {
 				t.Error("release.async.wasm was not made")
 			}
@@ -152,9 +168,7 @@ func TestBuildAction_FailedBrowserFileDoesNotStopTheBuild(t *testing.T) {
 			if !strings.Contains(result.Notes, BrowserFileName) || !strings.Contains(result.Notes, "cannot make "+step) {
 				t.Errorf("Notes = %q, want the file and the reason", result.Notes)
 			}
-			if _, err := os.Stat(filepath.Join(b.buildDir, BrowserFileName)); !os.IsNotExist(err) {
-				t.Errorf("a browser file was left behind (%v)", err)
-			}
+			b.wantNoBrowserFile(t)
 		})
 	}
 }
@@ -177,6 +191,7 @@ func TestBuildAction_ServerActionHasNoBrowserFile(t *testing.T) {
 	if _, made := b.optimised[BrowserFileName]; made || result.Notes != "" {
 		t.Errorf("server action: browser file made = %v, notes %q", made, result.Notes)
 	}
+	b.wantNoBrowserFile(t)
 }
 
 // When the list of which actions run where cannot be read, the action fails
