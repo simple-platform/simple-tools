@@ -106,7 +106,7 @@ func TestEnsureTool_HTTPError(t *testing.T) {
 	defer server.Close()
 
 	// Direct call to downloadTool to verify error handling
-	err := downloadTool(server.URL, filepath.Join(tmpDir, "fail"), nil, nil)
+	err := downloadTool(server.URL, filepath.Join(tmpDir, "fail"), "", nil, nil)
 	if err == nil {
 		t.Error("Expected error for 404, got nil")
 	}

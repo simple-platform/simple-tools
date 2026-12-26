@@ -21,6 +21,37 @@ const (
 	WasmOptReleaseURLTemplate = "https://github.com/WebAssembly/binaryen/releases/download/version_%s/binaryen-version_%s-%s-%s.tar.gz"
 )
 
+// javySHA256 and wasmOptSHA256 are the SHA-256 of each release file of
+// JavyVersion and WasmOptVersion, by the architecture and system in the file's
+// name. They change together with the version.
+var javySHA256 = map[string]string{
+	"arm-linux":      "826962f0e82354cf97d6e928ea36777872bbae76c626e326948e0367c4b55cb5",
+	"arm-macos":      "99e9ec6a8e8c98e119d137c08a921d2443d3b873c675a5571e1800f4451e6294",
+	"arm-windows":    "9d6b9d5a17285e88a2b9aa7d91bee910d6da8e918f185b7fbd199933a07369d2",
+	"x86_64-linux":   "a68b122d48eb3dfc1b801d4e14c39271fde3638243d3272d206e376ac9189e39",
+	"x86_64-macos":   "6eed2927575dc2b3fb5a1563eee1ce0874e6da91c9cec39a728c9377a8cc7b5a",
+	"x86_64-windows": "7148baab85d7426e8c18e2cc4deed4e9f03270cf3245dba5617a5be25a1de836",
+}
+
+var wasmOptSHA256 = map[string]string{
+	"aarch64-linux":  "9dee1c7735f4aaff2a18bd62b6087147f49dff66e709de436ffa7560a208c4df",
+	"arm64-macos":    "59b85a599916ea2956cf2cd83d7daf26911b3aa695c2102bb1daf39b818d732c",
+	"arm64-windows":  "f623aa770cf721a94c1894ba1f856585551a3187425151ffbefd4faea9e0d5f1",
+	"x86_64-linux":   "1d36402f83ccef82f7d53ed5cc4a1f55b73b4e9e141e469397cdcdc33d46f6dd",
+	"x86_64-macos":   "d79456af91d338282f04bce729445c84da569442b91fb1f0eab2c94175ed99ac",
+	"x86_64-windows": "ef0abc38c2ff255e767709ee8796597bfb728f3eb5715eed9041b6398ac7ed16",
+}
+
+// pinnedSHA256 looks up the recorded SHA-256 of a tool's release file for
+// this system, and refuses a system or version with none.
+func pinnedSHA256(name, pinnedVersion string, recorded map[string]string, key, version string) (string, error) {
+	sum, ok := recorded[key]
+	if version != pinnedVersion || !ok {
+		return "", fmt.Errorf("no SHA-256 is recorded for %s %s on %s", name, version, key)
+	}
+	return sum, nil
+}
+
 func EnsureJavy(onStatus func(string)) (string, error) {
 	def := ToolDef{
 		Name: JavyName,
@@ -30,6 +61,10 @@ func EnsureJavy(onStatus func(string)) (string, error) {
 		DownloadURLFn:  buildJavyDownloadURL,
 		PostDownloadFn: ExtractGzip,
 		OnStatus:       onStatus,
+		SHA256Fn: func(version string) (string, error) {
+			key := mapJavyArch(GetArch()) + "-" + mapJavyOS(GetPlatform())
+			return pinnedSHA256(JavyName, JavyVersion, javySHA256, key, version)
+		},
 	}
 	return EnsureTool(def)
 }
@@ -73,6 +108,10 @@ func EnsureWasmOpt(onStatus func(string)) (string, error) {
 		DownloadURLFn:  buildWasmOptDownloadURL,
 		PostDownloadFn: extractWasmOpt,
 		OnStatus:       onStatus,
+		SHA256Fn: func(version string) (string, error) {
+			archOS := mapWasmOptArchOS(GetArch(), GetPlatform())
+			return pinnedSHA256(WasmOptName, WasmOptVersion, wasmOptSHA256, archOS.Arch+"-"+archOS.OS, version)
+		},
 	}
 	return EnsureTool(def)
 }
