@@ -36,14 +36,16 @@ func ParseExecutionEnvironment(sclParserPath, actionDir string) (string, error) 
 		return "server", nil // default
 	}
 
+	// A list that cannot be read is an error, never "server": an action marked
+	// for the browser must not be built for the server only.
 	output, err := home.ToolOutput(sclParserPath, sclPath)
 	if err != nil {
-		return "server", nil // fallback on parse error
+		return "", fmt.Errorf("cannot read which actions run where from %s: %w", sclPath, err)
 	}
 
 	var blocks []sclBlock
 	if err := json.Unmarshal(output, &blocks); err != nil {
-		return "server", nil
+		return "", fmt.Errorf("cannot read which actions run where from %s: the SCL parser's answer is not valid JSON: %w", sclPath, err)
 	}
 
 	// Find execution_environment in the correct set block

@@ -46,6 +46,7 @@ func TestFileCollector_CollectFiles(t *testing.T) {
 	_ = os.MkdirAll(actionDir, 0755)
 	_ = os.WriteFile(filepath.Join(actionDir, "release.wasm"), []byte("wasm-bytes"), 0644)
 	_ = os.WriteFile(filepath.Join(actionDir, "release.async.wasm"), []byte("async-wasm"), 0644)
+	_ = os.WriteFile(filepath.Join(actionDir, "release.browser.wasm"), []byte("browser-wasm"), 0644)
 
 	// Create space with dist/
 	spaceDir := filepath.Join(dir, "spaces", "my-space", "dist")
@@ -81,6 +82,7 @@ func TestFileCollector_CollectFiles(t *testing.T) {
 		"records/seed.json",
 		"actions/my-action/build/release.wasm",
 		"actions/my-action/build/release.async.wasm",
+		"actions/my-action/build/release.browser.wasm",
 		"spaces/my-space/dist/index.html",
 		"spaces/my-space/dist/assets/index-abc.js",
 		"assets/image.png",

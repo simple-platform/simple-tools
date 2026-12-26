@@ -90,11 +90,12 @@ type BuildManager struct {
 }
 
 type ToolPaths struct {
-	SCLParser          string
-	Javy               string
-	WasmOpt            string
-	RuntimePluginSync  string
-	RuntimePluginAsync string
+	SCLParser            string
+	Javy                 string
+	WasmOpt              string
+	RuntimePluginSync    string
+	RuntimePluginAsync   string
+	RuntimePluginBrowser string
 }
 
 func NewBuildManager(opts BuildOptions) *BuildManager {
@@ -184,6 +185,13 @@ func (m *BuildManager) EnsureTools(onProgress ProgressReporter) error {
 			return
 		}
 		m.tools.RuntimePluginAsync = pluginPathAsync
+
+		pluginPathBrowser, err := internalRuntime.EnsureBrowserPlugin(runtimeDir)
+		if err != nil {
+			m.toolsErr = fmt.Errorf("failed to extract browser runtime plugin: %w", err)
+			return
+		}
+		m.tools.RuntimePluginBrowser = pluginPathBrowser
 	})
 	return m.toolsErr
 }
@@ -239,7 +247,11 @@ func (m *BuildManager) BuildAction(ctx context.Context, actionDir string, onProg
 	// the same decision for every language: `server` needs the sync artifact,
 	// `client` the async one, `both` needs two. Only how those artifacts are
 	// produced differs below.
-	execEnv, _ := ParseExecutionEnvironmentFunc(m.tools.SCLParser, actionDir)
+	execEnv, err := ParseExecutionEnvironmentFunc(m.tools.SCLParser, actionDir)
+	if err != nil {
+		report("Failed")
+		return ActionBuildResult{ActionName: actionName, Error: err}
+	}
 	needsSync := execEnv == "server" || execEnv == "both"
 	needsAsync := execEnv == "client" || execEnv == "both"
 
@@ -361,13 +373,26 @@ func (m *BuildManager) buildTypeScriptAction(ctx context.Context, actionDir, act
 		return ActionBuildResult{ActionName: actionName, Error: fmt.Errorf("failed to create build directory: %w", err)}
 	}
 
+	// An action marked for the browser also gets the browser file, which is
+	// made from the server's bundle. So that bundle is made for it too, even
+	// when the action is not marked for the server. One from an earlier build is
+	// removed first, so that a build that makes none leaves none.
+	_ = os.Remove(filepath.Join(buildDir, BrowserFileName))
+	var notes string
+	needsBrowser := needsAsync
+	if needsBrowser {
+		if notes = browserFileSkipped(actionDir); notes != "" {
+			needsBrowser = false
+		}
+	}
+
 	// PARALLEL: Bundle
 	var wg sync.WaitGroup
 	var syncBundleErr, asyncBundleErr error
 	syncBundle := filepath.Join(buildDir, "bundle.sync.js")
 	asyncBundle := filepath.Join(buildDir, "bundle.async.js")
 
-	if needsSync {
+	if needsSync || needsBrowser {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -386,7 +411,7 @@ func (m *BuildManager) buildTypeScriptAction(ctx context.Context, actionDir, act
 	}
 	wg.Wait()
 
-	if syncBundleErr != nil {
+	if syncBundleErr != nil && needsSync {
 		report("Failed")
 		return ActionBuildResult{ActionName: actionName, Error: fmt.Errorf("sync bundle: %w", syncBundleErr)}
 	}
@@ -395,8 +420,9 @@ func (m *BuildManager) buildTypeScriptAction(ctx context.Context, actionDir, act
 		return ActionBuildResult{ActionName: actionName, Error: fmt.Errorf("async bundle: %w", asyncBundleErr)}
 	}
 
-	// PARALLEL: Compile
-	var syncCompileErr, asyncCompileErr error
+	// PARALLEL: Compile. The browser file is compiled and optimised here, beside
+	// the other two compiles.
+	var syncCompileErr, asyncCompileErr, browserErr error
 	syncWasmOri := filepath.Join(actionDir, "build", "release.ori.sync.wasm")
 	asyncWasmOri := filepath.Join(actionDir, "build", "release.ori.async.wasm")
 
@@ -416,6 +442,15 @@ func (m *BuildManager) buildTypeScriptAction(ctx context.Context, actionDir, act
 			asyncCompileErr = CompileToWasmContextFunc(ctx, m.tools.Javy, asyncBundle, m.tools.RuntimePluginAsync, asyncWasmOri)
 		}()
 	}
+	if needsBrowser {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if browserErr = syncBundleErr; browserErr == nil {
+				browserErr = m.buildBrowserFile(ctx, buildDir, syncBundle, report)
+			}
+		}()
+	}
 	wg.Wait()
 
 	if syncCompileErr != nil {
@@ -425,6 +460,11 @@ func (m *BuildManager) buildTypeScriptAction(ctx context.Context, actionDir, act
 	if asyncCompileErr != nil {
 		report("Failed")
 		return ActionBuildResult{ActionName: actionName, Error: fmt.Errorf("async compile: %w", asyncCompileErr)}
+	}
+	if browserErr != nil {
+		// The action runs in a page without this file too, from release.async.wasm.
+		_ = os.Remove(filepath.Join(buildDir, BrowserFileName))
+		notes = fmt.Sprintf("No %s: it could not be made. The action still runs from release.async.wasm. %v", BrowserFileName, browserErr)
 	}
 
 	// PARALLEL: Optimize
@@ -466,5 +506,5 @@ func (m *BuildManager) buildTypeScriptAction(ctx context.Context, actionDir, act
 	}
 
 	report("Done")
-	return ActionBuildResult{ActionName: actionName, Error: nil}
+	return ActionBuildResult{ActionName: actionName, Notes: notes}
 }

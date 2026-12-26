@@ -103,3 +103,23 @@ func TestEnsurePlugin_SkipsWriteWhenUpToDate(t *testing.T) {
 		t.Error("Expected plugin file NOT to be rewritten when content matches, but mod time changed")
 	}
 }
+
+func TestEnsureBrowserPlugin(t *testing.T) {
+	tmpDir := t.TempDir()
+	path, err := EnsureBrowserPlugin(tmpDir)
+	if err != nil {
+		t.Fatalf("EnsureBrowserPlugin() failed: %v", err)
+	}
+	if filepath.Base(path) != "simple.plugin.browser.wasm" {
+		t.Errorf("Expected filename simple.plugin.browser.wasm, got %s", filepath.Base(path))
+	}
+	browser, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sync, _ := GetPluginBytes(false)
+	async, _ := GetPluginBytes(true)
+	if len(browser) == 0 || string(browser) == string(sync) || string(browser) == string(async) {
+		t.Error("the browser engine is empty or is one of the other two")
+	}
+}
