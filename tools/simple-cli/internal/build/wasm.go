@@ -17,7 +17,7 @@ const (
 	JavyReleaseURLTemplate = "https://github.com/bytecodealliance/javy/releases/download/v%s/javy-%s-%s-v%s.gz"
 
 	WasmOptName               = "wasm-opt"
-	WasmOptVersion            = "125"
+	WasmOptVersion            = "134.a"
 	WasmOptReleaseURLTemplate = "https://github.com/WebAssembly/binaryen/releases/download/version_%s/binaryen-version_%s-%s-%s.tar.gz"
 )
 
