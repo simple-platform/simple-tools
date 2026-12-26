@@ -13,7 +13,7 @@ import (
 
 const (
 	JavyName               = "javy"
-	JavyVersion            = "8.1.0"
+	JavyVersion            = "9.1.0"
 	JavyReleaseURLTemplate = "https://github.com/bytecodealliance/javy/releases/download/v%s/javy-%s-%s-v%s.gz"
 
 	WasmOptName               = "wasm-opt"
