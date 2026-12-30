@@ -262,3 +262,31 @@ func TestParseExecutionEnvironment_Comprehensive(t *testing.T) {
 		})
 	}
 }
+
+// A list of actions that is not valid JSON stops the build instead of reading
+// as "server".
+func TestParseExecutionEnvironment_UnreadableListIsAnError(t *testing.T) {
+	tmpDir := t.TempDir()
+	parser := filepath.Join(tmpDir, "mock-scl-parser")
+	script := `#!/bin/sh
+echo '[{"type":"block","key":"set","children":[{"key":"description","value":"a \x{2014} b"}]}]'
+`
+	if err := os.WriteFile(parser, []byte(script), 0755); err != nil {
+		t.Fatal(err)
+	}
+	appDir := filepath.Join(tmpDir, "apps", "my-app")
+	if err := os.MkdirAll(filepath.Join(appDir, "records"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(appDir, "records", "10_actions.scl"), []byte("dummy"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	env, err := ParseExecutionEnvironment(parser, filepath.Join(appDir, "actions", "lookup"))
+	if err == nil {
+		t.Fatalf("ParseExecutionEnvironment() = %q, want an error", env)
+	}
+	if !strings.Contains(err.Error(), "10_actions.scl") {
+		t.Errorf("error should name the file it could not read, got: %v", err)
+	}
+}

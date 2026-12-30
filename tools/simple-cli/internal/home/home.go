@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -91,10 +92,41 @@ func ToolEnv() []string {
 }
 
 // ToolCommand creates an *exec.Cmd configured with ToolEnv for running internal CLI tools.
+//
+// A tool always runs with a UTF-8 language setting, so that text outside plain
+// ASCII in its answer reads the same whatever shell the command started from.
 func ToolCommand(name string, args ...string) *exec.Cmd {
 	cmd := exec.Command(name, args...)
-	cmd.Env = ToolEnv()
+	cmd.Env = withUTF8Language(ToolEnv(), runtime.GOOS)
 	return cmd
+}
+
+// withUTF8Language adds a UTF-8 language setting to env when it has none. One
+// the person already has is kept: no single name exists on every system, and
+// a name the system does not know counts as no setting at all.
+func withUTF8Language(env []string, goos string) []string {
+	// The order in which a program reads them: the first that is set decides.
+	for _, name := range []string{"LC_ALL=", "LC_CTYPE=", "LANG="} {
+		language := ""
+		for _, item := range env {
+			if strings.HasPrefix(item, name) {
+				language = strings.TrimPrefix(item, name)
+			}
+		}
+		if language == "" {
+			continue
+		}
+		if strings.Contains(strings.ReplaceAll(strings.ToUpper(language), "-", ""), "UTF8") {
+			return env
+		}
+		break
+	}
+
+	// Every Mac has the first name, and small Linux images only the second.
+	if goos == "darwin" {
+		return append(env, "LC_ALL=en_US.UTF-8")
+	}
+	return append(env, "LC_ALL=C.UTF-8")
 }
 
 // ToolOutput runs a tool with ToolEnv and returns what it wrote to standard

@@ -161,6 +161,15 @@ simple new action com.mycompany.crm send-email "Send Email" \
 Build an application's actions and spaces. A Go action succeeds after its
 metadata is generated; the note says the platform compiles its module at deploy.
 
+A TypeScript action is built into its `build` folder: `release.wasm` when its
+execution environment is `server` or `both`, and `release.async.wasm` when it
+is `client` or `both`. For `client` and `both` the build also writes
+`release.browser.wasm`, a browser file that hands each platform call to the
+page and is called again with the answer. An action on `@simpleplatform/sdk`
+below 2.0 gets no such file, and neither does one whose browser file cannot be
+made; the build then says why and still succeeds. If the list of which actions
+run where (`records/10_actions.scl`) cannot be read, the build stops.
+
 **Usage:**
 
 ```bash

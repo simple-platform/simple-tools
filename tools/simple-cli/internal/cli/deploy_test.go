@@ -192,11 +192,12 @@ func TestPrepareDeployBuildOutputs(t *testing.T) {
 					t.Fatal(err)
 				}
 				for path, data := range map[string]string{
-					filepath.Join(action, "action.scl"):                  "action lookup\n",
-					filepath.Join(action, "package.json"):                `{"name":"lookup"}`,
-					filepath.Join(action, "action.json"):                 "old metadata",
-					filepath.Join(action, "build", "release.wasm"):       "server",
-					filepath.Join(action, "build", "release.async.wasm"): "old browser",
+					filepath.Join(action, "action.scl"):                    "action lookup\n",
+					filepath.Join(action, "package.json"):                  `{"name":"lookup"}`,
+					filepath.Join(action, "action.json"):                   "old metadata",
+					filepath.Join(action, "build", "release.wasm"):         "server",
+					filepath.Join(action, "build", "release.async.wasm"):   "old browser",
+					filepath.Join(action, "build", "release.browser.wasm"): "old browser file",
 				} {
 					if err := os.WriteFile(path, []byte(data), 0644); err != nil {
 						t.Fatal(err)
@@ -286,6 +287,7 @@ func TestPrepareDeployBuildOutputs(t *testing.T) {
 				for _, oldOutput := range []string{
 					filepath.Join(action, "build", "release.wasm"),
 					filepath.Join(action, "build", "release.async.wasm"),
+					filepath.Join(action, "build", "release.browser.wasm"),
 				} {
 					if _, statErr := os.Stat(oldOutput); !errors.Is(statErr, os.ErrNotExist) {
 						t.Errorf("old output %s still exists, stat error = %v", oldOutput, statErr)

@@ -9,16 +9,24 @@ import (
 	"path/filepath"
 )
 
-//go:embed simple.plugin.wasm simple.plugin.async.wasm
+//go:embed simple.plugin.wasm simple.plugin.async.wasm simple.plugin.browser.wasm
 var runtimeFS embed.FS
 
 // GetPluginBytes returns the bytes of the embedded runtime plugin.
 func GetPluginBytes(async bool) ([]byte, error) {
-	filename := "simple.plugin.wasm"
+	return runtimeFS.ReadFile(pluginName(async))
+}
+
+// browserPlugin is the engine of a TypeScript action's browser file. It
+// returns to the page at every platform call and is called again with the
+// answer, so it needs neither of the other two engines' ways to wait.
+const browserPlugin = "simple.plugin.browser.wasm"
+
+func pluginName(async bool) string {
 	if async {
-		filename = "simple.plugin.async.wasm"
+		return "simple.plugin.async.wasm"
 	}
-	return runtimeFS.ReadFile(filename)
+	return "simple.plugin.wasm"
 }
 
 // WritePluginToFile writes the embedded runtime plugin to the specified path.
@@ -41,13 +49,18 @@ func WritePluginToFile(destPath string, async bool) error {
 //
 // Returns the absolute path to the plugin file.
 func EnsurePlugin(dir string, async bool) (string, error) {
-	filename := "simple.plugin.wasm"
-	if async {
-		filename = "simple.plugin.async.wasm"
-	}
+	return ensure(dir, pluginName(async))
+}
+
+// EnsureBrowserPlugin is EnsurePlugin for the browser file's engine.
+func EnsureBrowserPlugin(dir string) (string, error) {
+	return ensure(dir, browserPlugin)
+}
+
+func ensure(dir, filename string) (string, error) {
 	destPath := filepath.Join(dir, filename)
 
-	embedded, err := GetPluginBytes(async)
+	embedded, err := runtimeFS.ReadFile(filename)
 	if err != nil {
 		return "", fmt.Errorf("failed to read embedded runtime plugin: %w", err)
 	}

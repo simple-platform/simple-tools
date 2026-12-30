@@ -167,6 +167,7 @@ func prepareDeployBuildOutputs(fsys fsx.FileSystem, appPath string) error {
 			filepath.Join(dir, "action.json"),
 			filepath.Join(dir, "build", "release.wasm"),
 			filepath.Join(dir, "build", "release.async.wasm"),
+			filepath.Join(dir, "build", "release.browser.wasm"),
 		}
 		hasOutput := false
 		for _, output := range outputs {
