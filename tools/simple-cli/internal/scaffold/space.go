@@ -114,6 +114,7 @@ func CreateSpaceStructure(fsys fsx.FileSystem, tplFS fsx.TemplateFS, rootPath st
 		{"templates/space/src/styles/theme.css", filepath.Join(spacePath, "src", "styles", "theme.css")},
 		{"templates/space/src/main.tsx", filepath.Join(spacePath, "src", "main.tsx")},
 		{"templates/space/src/App.tsx", filepath.Join(spacePath, "src", "App.tsx")},
+		{"templates/space/src/vite-env.d.ts", filepath.Join(spacePath, "src", "vite-env.d.ts")},
 		{"templates/space/tests/App.test.tsx", filepath.Join(spacePath, "tests", "App.test.tsx")},
 	}
 
