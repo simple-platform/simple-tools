@@ -480,7 +480,7 @@ func (d *deployRun) loadConfig(steps ui.StepReporter) (string, error) {
 			if len(problems) == 1 {
 				verb = "remains"
 			}
-			return "", fmt.Errorf("deploy stopped because %s %s", agentProblemCount(len(problems)), verb)
+			return "", fmt.Errorf("deploy stopped because %s %s", appProblemCount(len(problems)), verb)
 		}
 	}
 	return fmt.Sprintf("%s · tenant %s", app.ID, target.cfg.Tenant), nil
