@@ -11,12 +11,18 @@ import (
 
 // invokeTestCmd resets local cobra flags against test pollution before handing off cleanly to invokeCmd.
 func invokeTestCmd(args ...string) (string, string, error) {
+	resetTestCmdFlags()
+	return invokeCmd(args...)
+}
+
+// resetTestCmdFlags clears the flags an earlier test may have left set.
+func resetTestCmdFlags() {
+	jsonOutput = false
 	_ = testCmd.Flags().Set("action", "")
 	_ = testCmd.Flags().Set("behavior", "")
 	_ = testCmd.Flags().Set("space", "")
 	_ = testCmd.Flags().Set("coverage", "false")
 	_ = testCmd.Flags().Set("json", "false")
-	return invokeCmd(args...)
 }
 
 func TestTestCmd_AppNotFound(t *testing.T) {
