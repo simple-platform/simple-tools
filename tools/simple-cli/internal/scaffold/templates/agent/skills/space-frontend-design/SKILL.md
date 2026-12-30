@@ -1,6 +1,6 @@
 ---
 name: space-frontend-design
-description: Designs and reviews Simple Space frontends using tenant branding tokens, managed record workflows, data views, and responsive layout checks. Use for standalone Spaces, Record Spaces, and Space UI fixtures.
+description: Designs and reviews Simple Space frontends using tenant branding tokens, managed record workflows, data views, and responsive layout checks. Use for App Spaces, Record Spaces, Embedded Spaces, and Space UI fixtures.
 ---
 
 # Simple Space frontend design
@@ -62,12 +62,12 @@ Bound to a specific record route (`/om/:app/:table/:record`) for CRM, IT service
   - **Linked dependencies card:** Associated infrastructure / CMDB items with live status dots (e.g. `api-gateway-01` Operational, `postgres-primary` High I/O).
 - Reference HTML: See [`assets/record-space-workspace.html`](assets/record-space-workspace.html).
 
-### 2. The Standalone Space (enterprise workspace hub & dashboard)
+### 2. The App Space (enterprise workspace hub & dashboard, formerly Standalone)
 
 For high-level business dashboards, multi-experience suites, system monitoring, and operational triage at `/space/:id`:
 
 - **Consolidated Multi-Workspace Hub:**
-  - Instead of scattering dozens of disconnected spaces across the platform sidebar, consolidate related enterprise domains into a unified Standalone Space with a top switcher.
+  - Instead of scattering dozens of disconnected spaces across the platform sidebar, consolidate related enterprise domains into a unified App Space (`kind: 'app'`) with a top switcher.
   - Pair a persistent **Line Tab Bar** with a companion **Dropdown Switcher** (`<select aria-label="Switch Workspace">`), ensuring effortless one-click navigation across desktop and narrow screens.
 - **Top operational header matching Platform Record Header:**
   Match the platform's native record header styling pixel-for-pixel:
@@ -189,7 +189,7 @@ belong mainly to floating layers. Keep one clear radius and elevation hierarchy.
 - **Active state:** `border-b-2 border-[var(--simple-color-action-primary)] text-[var(--simple-color-text-primary)] bg-transparent`. Selected text is primary text color (`var(--simple-color-text-primary)`), NOT blue; the underline highlight is `2px solid var(--simple-color-action-primary)` brand blue; and the size of the blue highlight is tightly bounded by the 10px horizontal padding (`px-2.5`).
 - **Badge:** `rounded-full bg-[var(--simple-color-surface-sunken)] px-1 py-0.5 text-[10px] leading-none text-[var(--simple-color-text-secondary)] tabular-nums`.
 - **Icon:** Lucide icon with `size-3.5` (14px).
-  Reserve filled segmented controls for mode switches such as Table/Cards. Record and Standalone Spaces declare top-level [host tabs](https://simple.dev/docs/features/spaces/#add-tabs-to-a-record-space) (`simple.ui.tabs.set`) and top-right header actions (`simple.ui.header.actions.set`) on the platform shell (which also renders them in the mobile top bar); use `.space-tabs` from [`assets/space-tabs.css`](assets/space-tabs.css) only for inner sub-tabs or fallback when tabs are unnegotiated. Sync inner detail/filter views to the host URL via `simple.navigation.params` so browser/mobile Back works naturally without manual back-button plumbing. Keep draft forms mounted across section changes. Actual route navigation uses links.
+  Reserve filled segmented controls for mode switches such as Table/Cards. **`record` Spaces** declare top-level [host tabs](https://simple.dev/docs/features/spaces/#add-tabs-to-a-record-space) (`simple.ui.tabs.set`) and top-right header actions (`simple.ui.header.actions.set`) on the platform shell (`simple.capabilities.ui.tabs` / `simple.capabilities.ui.headerActions`, which also renders them in the mobile top bar); `app` and `embedded` Spaces do not support host `ui.tabs` or `ui.header.actions` and use `.space-tabs` from [`assets/space-tabs.css`](assets/space-tabs.css) for in-Space tab strips (or fallback when tabs are unnegotiated). Sync `app` Space Page sub-views/filters to the host URL via `simple.navigation.params.set()` so browser/mobile Back works naturally without manual back-button plumbing. Keep draft forms mounted across section changes. Actual route navigation uses links.
 
 **Make color informative.** Import Tailwind and `@simpleplatform/ui-kit/theme.css`
 once. Use semantic `--simple-*` tokens or their utility aliases for surfaces,
@@ -226,7 +226,7 @@ and identical KPI cards are poor substitutes for a considered composition.
   component edges. Inbox is a platform-only view.
 - Use host tabs, header actions, icons, and SDK navigation where supported. The
   host owns the Record Space heading, tabs, route, permissions, and record session.
-  Standalone Spaces use local task controls without duplicating the host shell.
+  App Spaces (`kind: 'app'`) and Embedded Spaces (`kind: 'embedded'`) use local task/tab controls without duplicating the host shell.
   Keep one SDK connection per iframe lifecycle.
 - Before creating a local control, inspect the installed UI Kit and shared
   component variants and interaction states; reuse a fit and add only missing

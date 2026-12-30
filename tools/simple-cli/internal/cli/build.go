@@ -141,6 +141,31 @@ func runBuildWithOptionsMode(ctx context.Context, fsys fsx.FileSystem, args []st
 	}
 
 	// Phase 2: Build Actions and Spaces in parallel
+	// Validate authored view configuration before producing build artifacts.
+	if root, err := build.FindWorkspaceRoot(); err == nil {
+		var dirs []string
+		if buildAll {
+			dirs, err = viewAppDirs(fsys, root, nil)
+		} else if target, resolveErr := resolveBuildTarget(fsys, args[0]); resolveErr == nil && !target.action && !target.space && target.appID != "" {
+			dirs, err = viewAppDirs(fsys, root, []string{target.appID})
+		}
+		if err != nil {
+			return err
+		}
+		if len(dirs) > 0 {
+			findings, checkErr := validateWorkspaceViews(fsys, root, dirs)
+			if checkErr != nil {
+				return fmt.Errorf("failed to validate views: %w", checkErr)
+			}
+			if len(findings) > 0 {
+				var messages []string
+				for _, finding := range findings {
+					messages = append(messages, fmt.Sprintf("%s:%d: %s", finding.File, finding.Line, finding.Rule))
+				}
+				return fmt.Errorf("view validation failed:\n%s", strings.Join(messages, "\n"))
+			}
+		}
+	}
 	if buildAll {
 		return buildAllAppsWithJSONWriter(ctx, manager, fsys, jsonWriter)
 	}
