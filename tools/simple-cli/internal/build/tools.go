@@ -3,11 +3,14 @@ package build
 import (
 	"archive/tar"
 	"compress/gzip"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
 	"simple-cli/internal/fsx"
@@ -36,6 +39,13 @@ type ToolDef struct {
 	DownloadURLFn  func(version string) string
 	PostDownloadFn func(downloadPath, destPath string) error
 	OnStatus       func(status string)
+
+	// SHA256Fn gives the SHA-256 the download of a version must have, as
+	// lowercase hex. A tool with one is pinned: its version is a constant, so
+	// it is compared on every call instead of every UpdateCheckInterval, and
+	// nothing is installed unless the download matches. An error from it
+	// (no value recorded for this system) refuses the install.
+	SHA256Fn func(version string) (string, error)
 }
 
 func GetToolsDir() (string, error) {
@@ -121,7 +131,9 @@ func EnsureTool(def ToolDef) (string, error) {
 	info, exists := manifest[def.Name]
 	manifestMu.Unlock()
 
-	needsCheck := !exists || time.Since(info.LastCheck) > UpdateCheckInterval
+	// Reading a pinned version costs nothing, so it is compared on every call.
+	pinned := def.SHA256Fn != nil
+	needsCheck := !exists || pinned || time.Since(info.LastCheck) > UpdateCheckInterval
 
 	var latestVersion string
 	if needsCheck {
@@ -139,6 +151,14 @@ func EnsureTool(def ToolDef) (string, error) {
 	if needsDownload {
 		downloadURL := def.DownloadURLFn(latestVersion)
 
+		wantSHA256 := ""
+		if pinned {
+			wantSHA256, err = def.SHA256Fn(latestVersion)
+			if err != nil {
+				return "", fmt.Errorf("failed to download %s: %w", def.Name, err)
+			}
+		}
+
 		onProgress := func(current, total int64) {
 			if def.OnStatus != nil && total > 0 {
 				percent := float64(current) / float64(total) * 100
@@ -149,7 +169,7 @@ func EnsureTool(def ToolDef) (string, error) {
 		if def.OnStatus != nil {
 			def.OnStatus("Downloading...")
 		}
-		if err := downloadTool(downloadURL, toolPath, def.PostDownloadFn, onProgress); err != nil {
+		if err := downloadTool(downloadURL, toolPath, wantSHA256, def.PostDownloadFn, onProgress); err != nil {
 			return "", fmt.Errorf("failed to download %s: %w", def.Name, err)
 		}
 	}
@@ -175,7 +195,10 @@ func EnsureTool(def ToolDef) (string, error) {
 	return toolPath, nil
 }
 
-func downloadTool(url, destPath string, postFn func(string, string) error, onProgress func(int64, int64)) error {
+// downloadTool downloads url and installs it at destPath. A non-empty
+// wantSHA256 is the digest the download must have; it is computed while the
+// file is written, and a download that differs installs nothing.
+func downloadTool(url, destPath, wantSHA256 string, postFn func(string, string) error, onProgress func(int64, int64)) error {
 	resp, err := http.Get(url)
 	if err != nil {
 		return fmt.Errorf("HTTP GET failed: %w", err)
@@ -207,11 +230,16 @@ func downloadTool(url, destPath string, postFn func(string, string) error, onPro
 		onProgress: onProgress,
 	}
 
-	if _, err := io.Copy(tmpFile, reader); err != nil {
+	digest := sha256.New()
+	if _, err := io.Copy(io.MultiWriter(tmpFile, digest), reader); err != nil {
 		_ = tmpFile.Close()
 		return fmt.Errorf("failed to write download: %w", err)
 	}
 	_ = tmpFile.Close()
+
+	if gotSHA256 := hex.EncodeToString(digest.Sum(nil)); wantSHA256 != "" && gotSHA256 != wantSHA256 {
+		return fmt.Errorf("%s does not match its recorded SHA-256: expected %s, got %s", path.Base(url), wantSHA256, gotSHA256)
+	}
 
 	if err := os.MkdirAll(filepath.Dir(destPath), 0755); err != nil {
 		return fmt.Errorf("failed to create destination directory: %w", err)
