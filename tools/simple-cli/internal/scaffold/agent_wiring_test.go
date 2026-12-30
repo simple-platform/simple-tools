@@ -1,6 +1,7 @@
 package scaffold
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -917,6 +918,32 @@ func TestCreateTaskType(t *testing.T) {
 				t.Fatalf("platform lookup/link missing: %s", links)
 			}
 		})
+	}
+}
+
+// The request field is for tasks a person starts by writing a message. The
+// starter is for tasks an app creates, so it uses another name.
+func TestCreateTaskTypeStarterInputHasNoRequestField(t *testing.T) {
+	fsys := wiringFS()
+	withWiringApp(t, baseWiringApp())
+	if _, err := CreateTaskType(fsys, TemplatesFS, wiringRoot, TaskTypeConfig{AppID: wiringAppID, Name: "returns", PluralName: "Returns"}); err != nil {
+		t.Fatalf("CreateTaskType() error = %v", err)
+	}
+	var shape struct {
+		Input struct {
+			Required   []string       `json:"required"`
+			Properties map[string]any `json:"properties"`
+		} `json:"input"`
+	}
+	data := fsys.Files[filepath.Join(wiringRoot, "apps", wiringAppID, "records", "task-types", "returns.json")]
+	if err := json.Unmarshal(data, &shape); err != nil {
+		t.Fatalf("starter shape is not valid JSON: %v", err)
+	}
+	if len(shape.Input.Properties) == 0 {
+		t.Fatal("starter shape has no input fields")
+	}
+	if _, exists := shape.Input.Properties["request"]; exists || contains(shape.Input.Required, "request") {
+		t.Errorf("starter input uses the request field: %s", data)
 	}
 }
 
