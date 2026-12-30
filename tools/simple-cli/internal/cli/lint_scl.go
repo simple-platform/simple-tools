@@ -98,6 +98,7 @@ func checkSCLWorkspace(fsys fsx.FileSystem, root string, scanRoots, appDirs []st
 	findings = append(findings, repeatedSCLBlockFindings(root, appDirs, parsedFiles)...)
 	parsedOutputs := make(map[string][]byte, len(parsedFiles))
 	for _, file := range parsedFiles {
+		findings = append(findings, viewLintFindings(root, file)...)
 		output, err := json.Marshal(file.blocks)
 		if err != nil {
 			findings = append(findings, fmt.Sprintf("%s:0: failed to encode parser output: %v", relativeLintPath(root, file.path), err))

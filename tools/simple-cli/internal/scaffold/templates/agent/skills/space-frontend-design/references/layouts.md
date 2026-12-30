@@ -40,9 +40,9 @@ The canonical layout for custom record page bodies bound to `/om/:app/:table/:re
 - **Theme tokens:** 100% `--simple-color-*` tokens for all text, surfaces, borders, and badges. No hardcoded brand hex values.
 - See sample HTML: [`assets/record-space-workspace.html`](../assets/record-space-workspace.html).
 
-## Enterprise Workspaces Hub (Multi-domain Standalone Space)
+## Enterprise Workspaces Hub (Multi-domain App Space)
 
-The canonical layout for rich standalone suites that consolidate multiple enterprise domains into one Space using top tab and dropdown navigation (IT Service Desk, CRM Pipeline, CMDB Infrastructure, and Financial Operations).
+The canonical layout for rich App Spaces (`kind: 'app'`, formerly Standalone) that consolidate multiple enterprise domains into one Space using top tab and dropdown navigation (IT Service Desk, CRM Pipeline, CMDB Infrastructure, and Financial Operations).
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────────────────────┐
@@ -100,6 +100,7 @@ The canonical layout for rich standalone suites that consolidate multiple enterp
 │ Properties Card: Status, Priority, Assignee, ARR │
 └──────────────────────────────────────────────────┘
 ```
+
 - **Theme tokens:** 100% `--simple-color-*` tokens for all text, surfaces, borders, and badges.
 - See sample HTML: [`assets/enterprise-workspace-hub.html`](../assets/enterprise-workspace-hub.html).
 

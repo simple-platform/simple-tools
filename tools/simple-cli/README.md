@@ -18,7 +18,7 @@
 **Simple CLI** (`simple`) is the official tool for managing Simple Platform projects. It allows you to:
 
 - Initialize new workspaces
-- Scaffold applications and actions
+- Scaffold applications, actions, behaviors, triggers, and spaces
 
 ---
 
@@ -204,6 +204,21 @@ used by `simple build`, and reports both locations when top-level blocks in
 one app repeat the same kind and parser name. Parser errors include the
 parser's line when available; otherwise the report says that no line was
 provided. `--fix` does not rewrite `.scl` files.
+
+---
+
+### `simple validate`
+
+Run the Space kind and Custom View configuration checks for a workspace or app.
+Full app builds and `simple lint` run these checks too.
+
+```bash
+simple validate
+simple validate com.company.crm
+```
+
+The CLI checks locally readable values. Expressions it cannot resolve are
+validated when the records are installed.
 
 ---
 
@@ -715,6 +730,45 @@ simple new behavior <app-id> <table-name>
 ```bash
 simple new behavior com.mycompany.crm order
 ```
+
+---
+
+### `simple new space`
+
+Create a new React Space package under `apps/<app-id>/spaces/<name>/` and register its `dev_simple_system.space` record in `records/10_spaces.scl`.
+
+**Usage:**
+
+```bash
+simple new space <app-id> <name> <display_name> [flags]
+```
+
+**Arguments:**
+| Argument | Required | Description |
+|----------|----------|-------------|
+| `app-id` | Yes | Target App ID (must exist in `apps/`). |
+| `name` | Yes | Space name in kebab-case (e.g., `sales-dashboard`). |
+| `display_name` | Yes | Human-readable display name (e.g., `"Sales Dashboard"`). |
+
+**Flags:**
+| Flag | Short | Default | Description |
+|------|-------|---------|-------------|
+| `--desc` | `-d` | `""` | Space description. |
+
+**Examples:**
+
+```bash
+simple new space com.mycompany.crm sales-dashboard "Sales Dashboard" \
+  --desc "Executive overview"
+```
+
+**Space kinds and Custom View wiring (`records/*.scl`):**
+
+- `dev_simple_system.space` declares `kind` as `app` (default), `record`, or `embedded`:
+  - `app`: Full-canvas Space on `/space/$id` (Page) or Panel; bound by `custom_view` with `type app` and `space_id` (`customization` disallows `view`, `views`, `actions`, and `createDialog`).
+  - `record`: Full custom record body bound by a `type record` `custom_view.space_id`; supports `simple.ui.tabs` and `simple.ui.header.actions` (replacing persisted `customization.actions[]` when set) alongside `customization.header`.
+  - `embedded`: Mounted inside a `record` view's `customization.view.config.tabs[]` (`kind: "space"`); shares `simple.records.current()` without `simple.ui.tabs` or `simple.ui.header.actions`.
+- `dev_simple_system.custom_view` uses `customization.view` for `type record` (with `tabs[]` using `name` and `when`), `customization.views` for `type list`, and `customization.actions[]` for L0/L1 view actions (`name`, `label`, `logic`, optional `confirm`, `selection` on `list` views, and no `"is_active"` or `when` inside action JSON).
 
 ---
 

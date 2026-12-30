@@ -5,6 +5,16 @@ description: Guides Action implementation with @simpleplatform/sdk (TypeScript) 
 
 # Action SDK guide (`@simpleplatform/sdk` & `simpleplatform-sdk`)
 
+For browser Spaces, use `@simpleplatform/sdk/space`. Check
+`simple.capabilities` before invoking host workflows. The SDK exposes
+`app` and `record` contexts and read-only launch parameters through
+`simple.navigation.params.get()`. Embedded Spaces share the current record
+and cannot own the host header, tabs, or primary form.
+
+Custom View actions reference Logic by `application-id/logic-name`. Their
+parameters are merged into the Logic input alongside the declared host
+context. See the Create View skill for the action configuration contract.
+
 ## Canonical documentation
 
 Use the hosted platform docs and public `simple-platform/simple-sdks` READMEs as the primary references (`https://simple.dev/docs/llms.txt` lists every page):
